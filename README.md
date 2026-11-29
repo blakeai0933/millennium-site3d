@@ -3,7 +3,7 @@
 A jobsite viewer for Millennium Reinforcing's Bid Pipeline Map, with seven tabs:
 
 - **3D city**: Google Photorealistic 3D Tiles (Map Tiles API) with the crane reach, the 20 ft power-line clearance, mapped poles and lines, and a measuring tool. Google is only loaded (and billed) when this tab is opened.
-- **Satellite**: Azure Maps live satellite imagery with the same reach rings and power features.
+- **Satellite**: Azure Maps live satellite imagery with the same reach rings and power features, plus the pole and line cross-check below.
 - **Truck route**: Azure Maps truck routing from the San Clemente office or any address, using the truck's weight, length, height, width and hazmat class, with live-traffic drive time and turn-by-turn directions.
 - **Traffic**: Azure Maps live traffic flow and incidents around the site.
 - **Flyover**: Google 3D Maps fly-in and orbit of the site.
@@ -15,6 +15,15 @@ Extra live feeds (`extras.js`), all free and without keys:
 - **Weather tab**: live rain radar (NWS NEXRAD mosaic served by the Iowa Environmental Mesonet), the National Weather Service 7-day forecast as daily peak gust, wind, rain chance and rain amount (api.weather.gov), and wildfires within 60 miles: active perimeters from the National Interagency Fire Center (WFIGS) and NASA VIIRS heat detections from the last 7 days.
 - **Traffic tab**: Caltrans highway cameras within 5 miles (Caltrans GIS CCTV layer), as dots on the map and still pictures in the panel.
 - **Satellite tab**: Sentinel-2 before and after. Scenes are found through Element 84's Earth Search catalog and the pixels are read in the browser from the public cloud-optimized GeoTIFFs with geotiff.js (only the block around the site is downloaded). 10 m per pixel, a new pass about every 5 days.
+
+Pole and line cross-check (`poles.js`), for the crane safety review on the Satellite and Truck route tabs:
+
+- The Bid Pipeline Map sends the poles and lines it knows (OpenStreetMap, the OCFA pole list, SCE circuits, its own copy of Mapillary poles). The viewer folds together the same pole reported by two sources (within 8 m) and asks Mapillary live for the utility poles its computer vision has spotted in street photos within about 1,000 ft (`map_features`, needs `MAPILLARY_TOKEN`). A spotted pole either confirms a mapped one or is added as a pole no map has.
+- Every pole is drawn with a ring showing where it may really stand: ±10 ft and solid when two independent sources agree, dashed for one source (±15 ft for a mapped pole, ±20 ft for one known from street photos alone, since repeat sightings of the same pole are commonly 10 to 25 ft apart). These are working allowances, not surveyed tolerances.
+- The power check counts poles and mapped overhead lines inside the reach + 20 ft clearance (Conflict), and separately what needs a look (Check): poles just outside whose ring crosses the clearance, circuits whose overhead/underground status is unknown, and likely spans.
+- Likely spans are inferred, not mapped: a pole no mapped line comes within 6 m of is joined to its nearest pole 10 to 75 m away, and to a second one on its other side. An unconfirmed circuit with two or more poles standing along it is marked likely overhead.
+- Tapping a pole gives its sources, when street photos last saw it, and two ways to look at the real thing: Street View standing beside the pole and facing it (the same panorama is moved, so no extra billed load), or the Mapillary photos it was spotted in with the pole's outline drawn on the photo (decoded from Mapillary's detection geometry).
+- Service drops to buildings are in no source. A pole can be missing from every source. The review supports the site walk; it does not replace it.
 
 Each feed fails on its own: if one is down, its section says so and the rest of the tab keeps working.
 

@@ -229,10 +229,12 @@ function s2panel(C,reach){const out=$('xS2Out');if(!out)return;const opts=sel=>S
 
 // ================= Street tab =================
 let ST=null;
-window.initStreet=async(P,C)=>{if(ST){ST.resize();return}
+// A pole picked on a map tab arrives as window.SVLOOK = {mode:'g'|'m', lat, lon, pole, label, back}:
+// 'g' stands Street View next to the pole and faces it, 'm' shows the street photos Mapillary spotted it in, with its outline.
+window.initStreet=async(P,C)=>{if(ST){ST.resize();ST.look();return}
   const lat=+P.lat,lon=+P.lon,view=$('stm'),side=$('stside'),msg=t=>{$('stmsg').hidden=!t;$('stmsg').innerHTML=t||''};
   const gKey=(()=>{let k=(window.SITE3D&&SITE3D.googleKey)||'';try{k=k||localStorage.getItem('site3d-key')||''}catch(e){}return k})(),mTok=(window.SITE3D&&SITE3D.mapillaryToken)||'';
-  let src=gKey?'g':'m',pano=null,gReady=null,mPics=null,mSel=0;
+  let src=gKey?'g':'m',pano=null,svc=null,gReady=null,mPics=null,mSel=0,look=null,pSel=0;
   side.innerHTML=`<h3>Street level</h3><div class="dim">Stand on the street at the site: check the gate, the truck's turn in, overhead lines and where a crane could set up.</div>
     <h4>Photos from</h4><div class="seg" id="stSrc"><button type="button" data-s="g">Google Street View</button><button type="button" data-s="m">Mapillary</button></div>
     <div id="stInfo" style="margin-top:10px"></div>
@@ -242,24 +244,62 @@ window.initStreet=async(P,C)=>{if(ST){ST.resize();return}
       <a class="lnk" target="_blank" rel="noopener" href="https://kartaview.org/map/@${lat},${lon},18z">KartaView ↗</a>
       <a class="lnk" target="_blank" rel="noopener" href="https://api.panoramax.xyz/#focus=map&map=18/${lat}/${lon}">Panoramax ↗</a></div>
     <div class="note">Street photos can be months or years old; the date is shown for each one. Mapillary, KartaView and Panoramax are photos shared by drivers, so coverage is patchy but sometimes newer than Google.</div>`;
-  const info=h=>{$('stInfo').innerHTML=h};
+  const info=h=>{$('stInfo').innerHTML=h;const b=$('stBack');if(b)b.onclick=()=>C.show&&C.show(look&&look.back&&look.back!=='street'?look.back:'sat');
+    const all=$('stAll');if(all)all.onclick=()=>{look=null;pickSrc(src)}};
   const from=(la,lo)=>`${dist(miles(lat,lon,la,lo))} ${compass(bearing(lat,lon,la,lo))} of the site pin`;
+  const backBtn=()=>`<button class="btn wide" id="stBack" type="button">Back to the map</button>`;
+  // pitch that puts the upper part of a 40 ft pole in view from this far away
+  const pitchTo=m=>Math.max(4,Math.min(35,Math.atan2(8,Math.max(3,m))/RAD));
   async function google_(){$('stg').hidden=false;$('stmap').hidden=true;if(ST)ST.resize();
-    if(!gKey){msg('<b>Google key not set up yet</b><div class="dim" style="font-size:12px;margin-top:4px">Street View needs the Millennium Google Maps key (GOOGLE_MAPS_KEY in the site settings).</div>');info('');return}
+    if(!gKey){msg('<b>Google key not set up yet</b><div class="dim" style="font-size:12px;margin-top:4px">Street View needs the Millennium Google Maps key (GOOGLE_MAPS_KEY in the site settings).</div>');info(look?backBtn():'');return}
     msg('Loading Street View…');
-    try{gReady=gReady||(async()=>{window.loadGoogleMapsJs(gKey);const sv=await google.maps.importLibrary('streetView');const svc=new sv.StreetViewService();
-        const r=await svc.getPanorama({location:{lat,lng:lon},radius:250,preference:'nearest',sources:['outdoor']});const loc=r.data.location;
-        pano=new sv.StreetViewPanorama($('stg'),{pano:loc.pano,pov:{heading:bearing(loc.latLng.lat(),loc.latLng.lng(),lat,lon),pitch:3},zoom:0,addressControl:false,motionTracking:false,motionTrackingControl:false,fullscreenControl:true,showRoadLabels:true});
-        const tell=d=>{const l=d.location.latLng,ym=String(d.imageDate||'').split('-'),when=ym[0]?new Date(+ym[0],(+ym[1]||1)-1,1).toLocaleDateString([],{month:ym[1]?'long':undefined,year:'numeric'}):'date not given';
-          if(src==='g')info(`<div class="kv"><span>Photo taken</span><b>${esc(when)}</b><span>Camera is</span><b>${esc(from(l.lat(),l.lng()))}</b></div><button class="btn wide" id="stFace" type="button">Face the site</button>`);
-          const f=$('stFace');if(f)f.onclick=()=>{const p=pano.getPosition();pano.setPov({heading:bearing(p.lat(),p.lng(),lat,lon),pitch:3})}};
+    const tell=d=>{if(src!=='g')return;const l=d.location.latLng,ym=String(d.imageDate||'').split('-'),when=ym[0]?new Date(+ym[0],(+ym[1]||1)-1,1).toLocaleDateString([],{month:ym[1]?'long':undefined,year:'numeric'}):'date not given';
+      const toPole=look?miles(l.lat(),l.lng(),look.lat,look.lon):0;
+      info(`<div class="kv"><span>Photo taken</span><b>${esc(when)}</b><span>Camera is</span><b>${esc(from(l.lat(),l.lng()))}</b>${look?`<span>Checking</span><b>${esc(look.label)}</b><span>It should be</span><b>${Math.round(toPole*5280)} ft ${compass(bearing(l.lat(),l.lng(),look.lat,look.lon))} of the camera</b>`:''}</div>
+        ${look&&look.far?'<div class="alert">No Street View within 250 ft of this pole. This is the nearest view to the site instead.</div>':''}
+        ${look?'<button class="btn wide pri" id="stPole" type="button">Face the pole</button>':''}<button class="btn wide" id="stFace" type="button">Face the site</button>${look?backBtn():''}
+        ${look?'<div class="note">The pole\'s map position can be off by 10 to 20 ft, so look a little either side. If no pole stands there, the map entry is wrong or the pole has been removed since the photo.</div>':''}`);
+      const f=$('stFace');if(f)f.onclick=()=>{const p=pano.getPosition();pano.setPov({heading:bearing(p.lat(),p.lng(),lat,lon),pitch:3})};
+      const fp=$('stPole');if(fp)fp.onclick=()=>{const p=pano.getPosition();pano.setPov({heading:bearing(p.lat(),p.lng(),look.lat,look.lon),pitch:pitchTo(miles(p.lat(),p.lng(),look.lat,look.lon)*1609.34)})}};
+    try{gReady=gReady||(async()=>{window.loadGoogleMapsJs(gKey);const sv=await google.maps.importLibrary('streetView');svc=new sv.StreetViewService();
+        // open next to the pole when one was picked, otherwise at the site
+        let r=null;if(look){try{r=await svc.getPanorama({location:{lat:look.lat,lng:look.lon},radius:80,preference:'nearest',sources:['outdoor']});look.done=true}catch(e){look.far=true;look.done=true}}
+        r=r||await svc.getPanorama({location:{lat,lng:lon},radius:250,preference:'nearest',sources:['outdoor']});const loc=r.data.location,to=look&&!look.far?look:{lat,lon};
+        pano=new sv.StreetViewPanorama($('stg'),{pano:loc.pano,pov:{heading:bearing(loc.latLng.lat(),loc.latLng.lng(),to.lat,to.lon),pitch:to===look?pitchTo(miles(loc.latLng.lat(),loc.latLng.lng(),to.lat,to.lon)*1609.34):3},zoom:0,addressControl:false,motionTracking:false,motionTrackingControl:false,fullscreenControl:true,showRoadLabels:true});
         tell(r.data);let timer=0;pano.addListener('pano_changed',()=>{clearTimeout(timer);timer=setTimeout(()=>svc.getPanorama({pano:pano.getPano()}).then(x=>tell(x.data)).catch(()=>{}),400)});
         ST.tell=()=>svc.getPanorama({pano:pano.getPano()}).then(x=>tell(x.data)).catch(()=>{})})();
-      await gReady;msg('');if(ST.tell)ST.tell()}
+      await gReady;
+      // a pole picked after Street View was already open: move the same panorama there (no second billed load)
+      if(look&&!look.done){look.done=true;try{const r=await svc.getPanorama({location:{lat:look.lat,lng:look.lon},radius:80,preference:'nearest',sources:['outdoor']}),l=r.data.location.latLng;
+          pano.setPano(r.data.location.pano);pano.setPov({heading:bearing(l.lat(),l.lng(),look.lat,look.lon),pitch:pitchTo(miles(l.lat(),l.lng(),look.lat,look.lon)*1609.34)});look.far=false}catch(e){look.far=true}}
+      msg('');if(ST.tell)ST.tell()}
     catch(e){gReady=null;const none=/ZERO_RESULTS/.test(String(e&&(e.code||e.message||e)));
-      msg(none?'<b>No Street View within 800 ft of the site pin.</b><div class="dim" style="font-size:12px;margin-top:4px">Try Mapillary, or open one of the links.</div>':'Street View could not start: '+esc(e.message||e));info('')}}
+      msg(none?'<b>No Street View within 800 ft of the site pin.</b><div class="dim" style="font-size:12px;margin-top:4px">Try Mapillary, or open one of the links.</div>':'Street View could not start: '+esc(e.message||e));info(look?backBtn():'')}}
+  // lay the outline over the photo exactly where the picture sits inside its frame
+  const fit=()=>{const box=$('stmap'),im=box.querySelector('img'),sv=box.querySelector('svg');if(!im||!sv||!im.naturalWidth)return;
+    const W=box.clientWidth,H=box.clientHeight,k=Math.min(W/im.naturalWidth,H/im.naturalHeight),w=im.naturalWidth*k,h=im.naturalHeight*k;
+    Object.assign(sv.style,{left:(W-w)/2+'px',top:(H-h)/2+'px',width:w+'px',height:h+'px',display:'block'})};
+  async function polePhotos_(){msg('Finding the street photos this pole was spotted in…');const t=look;
+    try{const pics=await window.SVPOLES.photos(t.pole);if(look!==t||src!=='m')return;
+      if(!pics.length){$('stmap').innerHTML='';msg('<b>No street photo is on file for this pole.</b><div class="dim" style="font-size:12px;margin-top:4px">Try Street View instead.</div>');info(`<button class="btn wide" id="stAll" type="button">Show all photos near the site</button>${backBtn()}`);return}
+      msg('');const p=pics[pSel]||pics[0],when=p.t?new Date(p.t).toLocaleDateString([],{month:'short',day:'numeric',year:'numeric'}):'date not given';
+      const N=v=>(Math.max(0,Math.min(1,v))*1000).toFixed(1),xs=p.poly.flat().map(q=>q[0]),ys=p.poly.flat().map(q=>q[1]);
+      const shape=p.poly.length?`<svg viewBox="0 0 1000 1000" preserveAspectRatio="none" style="position:absolute;pointer-events:none;display:none" aria-hidden="true">
+          <rect x="${N(Math.min(...xs)-0.03)}" y="${N(Math.min(...ys)-0.04)}" width="${N(Math.max(...xs)-Math.min(...xs)+0.06)}" height="${N(Math.max(...ys)-Math.min(...ys)+0.08)}" rx="8" fill="none" stroke="#ffd600" stroke-width="2" stroke-dasharray="6 5" vector-effect="non-scaling-stroke"/>
+          ${p.poly.map(r=>`<polygon points="${r.map(q=>N(q[0])+','+N(q[1])).join(' ')}" fill="rgba(255,214,0,.25)" stroke="#ffd600" stroke-width="2" stroke-linejoin="round" vector-effect="non-scaling-stroke"/>`).join('')}</svg>`:'';
+      $('stmap').innerHTML=`<img alt="Street photo taken ${esc(when)} with the utility pole outlined" src="${esc(p.lg)}">${shape}`;
+      const im=$('stmap').querySelector('img');if(im.complete)fit();else im.onload=fit;
+      const m=miles(p.la,p.lo,t.lat,t.lon);
+      info(`<div class="kv"><span>Showing</span><b>${esc(t.label)}</b><span>Photo taken</span><b>${esc(when)}</b><span>Camera was</span><b>${Math.round(m*5280)} ft ${compass(bearing(t.lat,t.lon,p.la,p.lo))} of the pole</b></div>
+        <div class="note" style="margin-top:6px">${p.poly.length?'The yellow outline is where Mapillary\'s software saw the pole in this photo; the dashed box helps you find it.':'This photo has no outline on file; the pole should be in view.'} The photo shows a pole stood here on that date. Its position on the map still carries about ±${Math.round((((t.pole||[])[9]||{}).al||4.5)*FT)} ft.</div>
+        <a class="btn wide lnkbtn" target="_blank" rel="noopener" href="https://www.mapillary.com/app/?pKey=${encodeURIComponent(p.id)}&focus=photo">Move around in Mapillary ↗</a>
+        <div class="thumbs">${pics.map((k,i)=>`<button type="button" data-i="${i}" class="${k===p?'on':''}">${k.sm?`<img alt="" loading="lazy" src="${esc(k.sm)}">`:''}<span>${k.t?new Date(k.t).toLocaleDateString([],{month:'short',year:'numeric'}):''}</span></button>`).join('')}</div>
+        <button class="btn wide" id="stAll" type="button">Show all photos near the site</button>${backBtn()}`);
+      $('stInfo').querySelectorAll('.thumbs button').forEach(b=>b.onclick=()=>{pSel=+b.dataset.i;polePhotos_()})}
+    catch(e){msg('The pole photos could not load: '+esc(e.message||e));info(backBtn())}}
   async function mapillary_(){$('stg').hidden=true;$('stmap').hidden=false;
-    if(!mTok){msg('<b>Mapillary is not set up yet</b><div class="dim" style="font-size:12px;margin-top:4px">It needs a free Mapillary token (MAPILLARY_TOKEN in the site settings). The Mapillary link on the right still works.</div>');info('');return}
+    if(!mTok){msg('<b>Mapillary is not set up yet</b><div class="dim" style="font-size:12px;margin-top:4px">It needs a free Mapillary token (MAPILLARY_TOKEN in the site settings). The Mapillary link on the right still works.</div>');info(look?backBtn():'');return}
+    if(look&&look.mode==='m'&&window.SVPOLES)return polePhotos_();
     msg('Finding Mapillary photos…');
     try{if(!mPics){const d=0.0016,dx=d/Math.cos(lat*RAD);
         const j=await getJson('https://graph.mapillary.com/images?'+new URLSearchParams({access_token:mTok,fields:'id,captured_at,compass_angle,geometry,computed_geometry,thumb_256_url,thumb_1024_url',bbox:[lon-dx,lat-d,lon+dx,lat+d].map(v=>v.toFixed(6)).join(','),limit:'200'}));
@@ -278,6 +318,8 @@ window.initStreet=async(P,C)=>{if(ST){ST.resize();return}
     catch(e){msg('Mapillary photos could not load: '+esc(e.message||e));info('')}}
   const pickSrc=s=>{src=s;side.querySelectorAll('#stSrc button').forEach(b=>b.classList.toggle('on',b.dataset.s===s));if(s==='g')google_();else mapillary_()};
   side.querySelectorAll('#stSrc button').forEach(b=>b.onclick=()=>pickSrc(b.dataset.s));
-  ST={resize(){try{if(pano&&window.google)google.maps.event.trigger(pano,'resize')}catch(e){}}};
-  pickSrc(src)};
+  const take=()=>{const t=window.SVLOOK;window.SVLOOK=null;if(!t||!isFinite(+t.lat)||!isFinite(+t.lon))return false;look={...t,lat:+t.lat,lon:+t.lon,done:false,far:false};pSel=0;src=t.mode==='m'?'m':(gKey?'g':'m');return true};
+  ST={resize(){try{if(pano&&window.google)google.maps.event.trigger(pano,'resize')}catch(e){}fit()},look(){if(take())pickSrc(src)}};
+  window.addEventListener('resize',fit);
+  take();pickSrc(src)};
 })();

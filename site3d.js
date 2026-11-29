@@ -80,6 +80,8 @@ viewer.screenSpaceEventHandler.setInputAction(()=>{if(spin){stopSpin();viewer.ca
 const markReach=()=>document.querySelectorAll('#reach button').forEach(b=>b.classList.toggle('on',+b.dataset.r===REACH));markReach();
 document.querySelectorAll('#reach button').forEach(b=>b.onclick=()=>{REACH=+b.dataset.r;markReach();info()});
 $('ckPw').onchange=()=>pwE.forEach(e=>e.show=$('ckPw').checked);
+// poles.js finished cross-checking the poles (it may have added ones spotted in street photos): redraw them
+window.addEventListener('svpoles',()=>{try{info()}catch(e){}});
 $('ckReach').onchange=()=>reachE.forEach(e=>e.show=$('ckReach').checked);
 $('ckUg').checked=false;$('ckUg').onchange=()=>{info();key3d()};
 
