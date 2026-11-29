@@ -101,6 +101,7 @@ function drawSite(reach){if(!src)return;src.clear();const R=reach/FT,C=(reach+20
 // pole details, with the two ways to look at the real pole
 function poleCard(i){const a=((P.pw||{}).p||[])[i];if(!a)return;const reach=+(LS.get('reach')||P.r||150),m=a[9]||{};
   poleBox($('am'),poleHtml(a,reach)+`<div class="pacts"><button type="button" data-act="g">Street View</button>${m.fid&&MTOK?'<button type="button" data-act="m">Photo with the pole outlined</button>':''}</div>`);
+  const key=$('keyS');if(key&&!key.classList.contains('closed')){key.classList.add('closed');key.firstChild.setAttribute('aria-expanded','false')} // the key would sit under the card
   $('am').querySelectorAll('.polebox .pacts button').forEach(b=>b.onclick=()=>{const [lo,la]=m2ll(a[0],a[1]);
     window.SVLOOK={mode:b.dataset.act,lat:la,lon:lo,pole:a,back:tab,label:`${a[2]==='t'?'tower':'pole'} ${Math.round(Math.hypot(a[0],a[1])*FT)} ft ${DIR8(a[0],a[1])} of the site pin`};show('street')})}
 function poleGo(i){const a=((P.pw||{}).p||[])[i];if(!a||!map)return;map.setCamera({center:m2ll(a[0],a[1]),zoom:19.3,type:'ease',duration:500});poleCard(i)}

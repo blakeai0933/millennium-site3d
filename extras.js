@@ -248,8 +248,8 @@ window.initStreet=async(P,C)=>{if(ST){ST.resize();ST.look();return}
     const all=$('stAll');if(all)all.onclick=()=>{look=null;pickSrc(src)}};
   const from=(la,lo)=>`${dist(miles(lat,lon,la,lo))} ${compass(bearing(lat,lon,la,lo))} of the site pin`;
   const backBtn=()=>`<button class="btn wide" id="stBack" type="button">Back to the map</button>`;
-  // pitch that puts the upper part of a 40 ft pole in view from this far away
-  const pitchTo=m=>Math.max(4,Math.min(35,Math.atan2(8,Math.max(3,m))/RAD));
+  // tilt up enough to bring the top of a 40 ft pole into the wide opening view without losing its base
+  const pitchTo=m=>Math.max(4,Math.min(22,Math.atan2(5,Math.max(3,m))/RAD));
   async function google_(){$('stg').hidden=false;$('stmap').hidden=true;if(ST)ST.resize();
     if(!gKey){msg('<b>Google key not set up yet</b><div class="dim" style="font-size:12px;margin-top:4px">Street View needs the Millennium Google Maps key (GOOGLE_MAPS_KEY in the site settings).</div>');info(look?backBtn():'');return}
     msg('Loading Street View…');
