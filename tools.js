@@ -1,4 +1,4 @@
-// Millennium Site Viewer: tabs, Google 3D (site3d.js) and Azure Maps tools (satellite, truck route, traffic, weather).
+// Millennium Site Viewer: tabs, Google 3D (site3d.js), street photos and the extra live feeds (extras.js) and Azure Maps tools (satellite, truck route, traffic, weather).
 // Everything about the site arrives in the link's #hash, which browsers never send to the web server.
 (()=>{
 const $=id=>document.getElementById(id);
@@ -26,11 +26,11 @@ const loadScript=src=>loaded[src]||(loaded[src]=new Promise((res,rej)=>{const s=
 const loadCss=href=>{if(document.querySelector(`link[href="${href}"]`))return;const l=document.createElement('link');l.rel='stylesheet';l.href=href;document.head.appendChild(l)};
 
 // ---------- tabs ----------
-const TABS=['3d','fly','sat','route','traffic','wx'];
+const TABS=['3d','fly','street','sat','route','traffic','wx'];
 let tab=null,started3d=false;
 async function show(t){if(!TABS.includes(t))t='3d';tab=t;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
-  const is3d=t==='3d',isFly=t==='fly';$('cz').hidden=!is3d;$('foot3d').hidden=!is3d;$('flyp').hidden=!isFly;$('tools').hidden=is3d||isFly;
+  const is3d=t==='3d',isFly=t==='fly',isSt=t==='street';$('cz').hidden=!is3d;$('foot3d').hidden=!is3d;$('flyp').hidden=!isFly;$('stp').hidden=!isSt;$('tools').hidden=is3d||isFly||isSt;
   if(window.VIEW3D)window.VIEW3D.useDefaultRenderLoop=is3d;
   LS.set('tab',t);
   if(is3d){if(!started3d){started3d=true;$('msg').hidden=false;$('msg').textContent='Loading 3D city…';
@@ -38,9 +38,14 @@ async function show(t){if(!TABS.includes(t))t='3d';tab=t;
       catch(e){$('msg').hidden=false;$('msg').textContent='3D view could not start: '+(e.message||e)}}
     return}
   if(isFly){if(window.FLY3D)return;try{await window.initFly(P)}catch(e){$('fmsg').hidden=false;$('fmsg').textContent='Flyover could not start: '+(e.message||e)}return}
+  if(isSt){try{await window.initStreet(P,CTX)}catch(e){$('stmsg').hidden=false;$('stmsg').textContent='Street view could not start: '+(e.message||e)}return}
   await mapTab(t);
 }
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));
+// extras.js (street photos, radar, wildfires, Caltrans cameras, Sentinel-2) gets the map and site through CTX
+const CTX={get map(){return map},get tab(){return tab},lat,lon,P,LS,loadScript:s=>loadScript(s),loadCss:h=>loadCss(h)};
+const xLayers=t=>{try{window.SVX&&SVX.layers(t,CTX)}catch(e){console.warn('extras',e)}};
+const xTab=t=>{try{if(window.SVX&&tab===t)SVX.tab(t,CTX)}catch(e){console.warn('extras',e)}};
 
 // ---------- Azure Maps ----------
 const AZ='https://atlas.microsoft.com';
@@ -59,7 +64,7 @@ async function ensureMap(){if(mapReady)return mapReady;
     src=new atlas.source.DataSource();map.sources.add(src);
     routeSrc=new atlas.source.DataSource('route');map.sources.add(routeSrc);
     map.layers.add([
-      new atlas.layer.PolygonLayer(src,null,{filter:['==',['get','k'],'reach'],fillColor:'rgba(224,49,43,0.12)'}),
+      new atlas.layer.PolygonLayer(src,'siteReachFill',{filter:['==',['get','k'],'reach'],fillColor:'rgba(224,49,43,0.12)'}),
       new atlas.layer.LineLayer(src,null,{filter:['==',['get','k'],'reach'],strokeColor:'#e0312b',strokeWidth:2}),
       new atlas.layer.LineLayer(src,null,{filter:['==',['get','k'],'clr'],strokeColor:'#e0312b',strokeWidth:1.2,strokeDashArray:[3,2]}),
       new atlas.layer.LineLayer(src,null,{filter:['==',['get','k'],'ugline'],strokeColor:'#9b6bff',strokeWidth:2,strokeDashArray:[1,2.5]}),
@@ -85,22 +90,22 @@ function drawSite(reach){if(!src)return;src.clear();const R=reach/FT,C=(reach+20
 async function mapTab(t){const side=$('side');
   try{await ensureMap();amsg('')}catch(e){amsg(esc(e.message||e));}
   if(map){map.resize();map.setTraffic(t==='traffic'?{flow:'relative',incidents:true}:{flow:'none',incidents:false});
-    map.setStyle({style:t==='traffic'?'grayscale_dark':'satellite_road_labels'});
+    map.setStyle({style:t==='traffic'||t==='wx'?'grayscale_dark':'satellite_road_labels'});xLayers(t);
     $('legendT')&&$('legendT').remove();
     siteKey(t);
     if(t==='traffic'){const lg=document.createElement('div');lg.className='legend';lg.id='legendT';lg.innerHTML='Traffic vs normal: <i style="background:#2ecc71"></i>flowing<i style="background:#f1c40f"></i>slow<i style="background:#e74c3c"></i>heavy';$('am').appendChild(lg)}
     if(t==='sat'||t==='traffic')map.setCamera({center:[lon,lat],zoom:t==='sat'?18:14,type:'ease',duration:600});
     if(routeSrc&&t!=='route')routeSrc.clear()}
-  if(t==='sat')side.innerHTML=satPanel();
+  if(t==='sat'){side.innerHTML=satPanel();xTab('sat')}
   else if(t==='route')routePanel();
-  else if(t==='traffic')trafficPanel();
-  else if(t==='wx')weatherPanel();
+  else if(t==='traffic'){trafficPanel();xTab('traffic')}
+  else if(t==='wx')weatherPanel().then(()=>xTab('wx'));
 }
 
 function siteKey(t){if(t!=='sat'&&t!=='route'){$('keyS')&&$('keyS').remove();return}const S=KEYSW,reach=+(LS.get('reach')||P.r||150);
   mapKey($('am'),'keyS',siteKeyGroups(reach,[['Site',[[S.dot('#2f6f9f','#fff'),'Site pin'],...(t==='route'?[[S.ln('#2b8be6','solid',5),'Planned truck route']]:[])]]],{ug:UGON}),'Power lines and poles come from OpenStreetMap and utility maps and are incomplete. Verify on the site walk.')}
 // ---------- Satellite ----------
-function satPanel(){const reach=+(LS.get('reach')||P.r||150);setTimeout(()=>{const u=$('sUg');if(u)u.onchange=()=>{UGON=u.checked;drawSite(+(LS.get('reach')||P.r||150));siteKey(tab)}},0);setTimeout(()=>document.querySelectorAll('#sreach button').forEach(b=>b.onclick=()=>{LS.set('reach',+b.dataset.r);drawSite(+b.dataset.r);siteKey(tab);$('side').innerHTML=satPanel()}),0);
+function satPanel(){const reach=+(LS.get('reach')||P.r||150);setTimeout(()=>{const u=$('sUg');if(u)u.onchange=()=>{UGON=u.checked;drawSite(+(LS.get('reach')||P.r||150));siteKey(tab)}},0);setTimeout(()=>document.querySelectorAll('#sreach button').forEach(b=>b.onclick=()=>{LS.set('reach',+b.dataset.r);drawSite(+b.dataset.r);siteKey(tab);$('side').innerHTML=satPanel();xTab('sat')}),0);
   const pw=P.pw||{},C=(reach+20)/FT;const poles=(pw.p||[]).filter(([dx,dy])=>Math.hypot(dx,dy)<=C).length;
   return `<h3>Live satellite</h3><div class="dim">Microsoft/Azure Maps imagery streamed at full detail. Zoom anywhere around the site.</div>
   <h4>Crane reach</h4><div class="seg" id="sreach">${[100,150,200,250].map(r=>`<button data-r="${r}" class="${r===reach?'on':''}">${r} ft</button>`).join('')}</div>

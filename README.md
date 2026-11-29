@@ -1,12 +1,22 @@
 # Millennium Site Viewer
 
-A jobsite viewer for Millennium Reinforcing's Bid Pipeline Map, with five tabs:
+A jobsite viewer for Millennium Reinforcing's Bid Pipeline Map, with seven tabs:
 
 - **3D city**: Google Photorealistic 3D Tiles (Map Tiles API) with the crane reach, the 20 ft power-line clearance, mapped poles and lines, and a measuring tool. Google is only loaded (and billed) when this tab is opened.
 - **Satellite**: Azure Maps live satellite imagery with the same reach rings and power features.
 - **Truck route**: Azure Maps truck routing from the San Clemente office or any address, using the truck's weight, length, height, width and hazmat class, with live-traffic drive time and turn-by-turn directions.
 - **Traffic**: Azure Maps live traffic flow and incidents around the site.
+- **Flyover**: Google 3D Maps fly-in and orbit of the site.
+- **Street**: Google Street View at the site, opened facing the site pin, with the photo date and how far the camera is from the pin. Mapillary photos as a second source (needs the `MAPILLARY_TOKEN` secret), plus links to KartaView and Panoramax. Google bills one Dynamic Street View load each time the tab is first opened (5,000 a month are free).
 - **Weather**: Azure Maps current conditions, 24-hour forecast with gusts, and severe-weather alerts.
+
+Extra live feeds (`extras.js`), all free and without keys:
+
+- **Weather tab**: live rain radar (NWS NEXRAD mosaic served by the Iowa Environmental Mesonet), the National Weather Service 7-day forecast as daily peak gust, wind, rain chance and rain amount (api.weather.gov), and wildfires within 60 miles: active perimeters from the National Interagency Fire Center (WFIGS) and NASA VIIRS heat detections from the last 7 days.
+- **Traffic tab**: Caltrans highway cameras within 5 miles (Caltrans GIS CCTV layer), as dots on the map and still pictures in the panel.
+- **Satellite tab**: Sentinel-2 before and after. Scenes are found through Element 84's Earth Search catalog and the pixels are read in the browser from the public cloud-optimized GeoTIFFs with geotiff.js (only the block around the site is downloaded). 10 m per pixel, a new pass about every 5 days.
+
+Each feed fails on its own: if one is down, its section says so and the rest of the tab keeps working.
 
 - The page holds no job data. The Bid Pipeline Map passes the site's name, location, reach and nearby power features in the link's `#` part, which browsers never send to the server.
 - Hosted on **Azure Static Web Apps** (Free plan) at https://proud-bush-0583bbc1e.5.azurestaticapps.net with **no sign-in**. The page holds no bid data and shows nothing unless it is opened from a Bid Pipeline Map link, which is only reachable by signed-in Millennium staff. Cost is limited by the Google daily quota cap and the Azure Maps CORS setting (only this site can call it from a browser).
