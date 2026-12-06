@@ -140,10 +140,10 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   const occAt=(ax,ay,wh)=>{const lo=Math.max(2,wh-8),nb=Math.ceil(wh-.5-lo),bins=new Uint8Array(nb+1);let m=0;around(ax,ay,.4,i=>{const hh=h[i];if(hh>=lo&&hh<wh-.5){bins[Math.floor(hh-lo)]=1;m++}});let o=0;for(let b=0;b<nb;b++)o+=bins[b];return [o,m,nb]};
   runs.forEach(r=>{const hits=[];for(let j=0;j<r.pts.length-1;j++){const p=r.pts[j],q=r.pts[j+1],L=Math.hypot(q[0]-p[0],q[1]-p[1]);
     for(let s=0;s<L;s+=.5){const f=s/L,bx=p[0]+f*(q[0]-p[0]),by=p[1]+f*(q[1]-p[1]),wh=p[3]+f*(q[3]-p[3]);
-      for(let o=-1;o<=1;o+=.5){let ax=bx+o*r.uy,ay=by-o*r.ux;if(solid(ax,ay))continue;let [oc,m,nb]=occAt(ax,ay,wh);if(nb<5||oc<Math.min(5,nb-1))continue;
+      for(let o=-1;o<=1;o+=.5){let ax=bx+o*r.uy,ay=by-o*r.ux;let [oc,m,nb]=occAt(ax,ay,wh);if(nb<5||oc<Math.min(5,nb-1))continue;
         let sx=0,sy=0,sm=0;around(ax,ay,.5,i=>{if(h[i]>=2&&h[i]<wh-.5){sx+=x[i];sy+=y[i];sm++}});ax=sx/sm;ay=sy/sm;[oc,m,nb]=occAt(ax,ay,wh);if(oc<Math.min(5,nb-1))continue;
         // thin: the same test 1.2 m and 1.8 m to either side of the wire finds little
-        let side=0;for(const d of [-1.8,-1.2,1.2,1.8])side=Math.max(side,occAt(ax+d*r.uy,ay-d*r.ux,wh)[0]);if(side>oc-3)continue;
+        let side=0;for(const d of [-1.8,-1.2,1.2,1.8])side=Math.max(side,occAt(ax+d*r.uy,ay-d*r.ux,wh)[0]);if(side>oc-2||m<8)continue;
         let top=wh;around(ax,ay,.6,i=>{if(h[i]>top&&h[i]<=wh+3)top=h[i]});hits.push({x:ax,y:ay,top,inner:m,oc,ratio:99})}}}
     hits.sort((a,b)=>b.oc-a.oc||b.inner-a.inner);const keep=[];for(const p of hits)if(!keep.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<64))keep.push(p);cand2.push(...keep)});
   cand2.sort((a,b)=>b.inner-a.inner);for(const p of cand2){const near=poles.find(q=>(q.x-p.x)**2+(q.y-p.y)**2<4);if(near){near.top=Math.max(near.top,p.top);continue}p.g=gAt(p.x,p.y);poles.push(p)}
