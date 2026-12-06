@@ -35,7 +35,7 @@ const at=(dx,dy,dz)=>{const m=Math.cos(lat*Math.PI/180);return Cesium.Cartesian3
 const center=at(0,0,0);
 
 // power features arrive as metre offsets from the pin: p poles [[dx,dy,kind]], l lines [[[dx,dy]...],kv]
-const PW=P.pw||{p:[],l:[]};
+const PW=P.pw=P.pw||{p:[],l:[]};
 const pwE=[],reachE=[];
 const R=()=>REACH/FT,CLR=()=>(REACH+20)/FT;
 function drawPower(){pwE.forEach(e=>viewer.entities.remove(e));pwE.length=0;const risky=[];
@@ -52,7 +52,7 @@ function drawPower(){pwE.forEach(e=>viewer.entities.remove(e));pwE.length=0;cons
       label:dft<=300?{text:dft+' ft'+(m.top?' · '+Math.round(m.top*FT)+' ft tall':''),font:'700 12px system-ui,sans-serif',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,verticalOrigin:Cesium.VerticalOrigin.BOTTOM,pixelOffset:new Cesium.Cartesian2(0,-28),disableDepthTestDistance:Number.POSITIVE_INFINITY,distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,900)}:undefined}))});
   (PW.l||[]).forEach(([pts,kv,f,lk,x])=>{
     if(f==='L'&&x){let near=1e9;for(let i=0;i<pts.length-1;i++){const [ax,ay]=pts[i],[bx,by]=pts[i+1],L=(bx-ax)**2+(by-ay)**2,t=L?Math.max(0,Math.min(1,(-ax*(bx-ax)-ay*(by-ay))/L)):0;near=Math.min(near,Math.hypot(ax+t*(bx-ax),ay+t*(by-ay)))}
-      const bad=near<=CLR();if(bad)risky.push(`wire ${Math.round(x.h*FT)} ft up, ${Math.round(near*FT)} ft away`);
+      const bad=near<=CLR();if(bad&&!x.est)risky.push(`wire ${Math.round(x.h*FT)} ft up, ${Math.round(near*FT)} ft away`);
       // drawn at its surveyed height, sag included
       pwE.push(viewer.entities.add({polyline:{positions:pts.map(([px,py],i)=>at(px,py,x.z[i])),width:bad?4:3,material:bad?new Cesium.PolylineOutlineMaterialProperty({color:LV(x.h),outlineColor:Cesium.Color.RED,outlineWidth:2}):LV(x.h)}}));
       const mid=pts[pts.length>>1];pwE.push(viewer.entities.add({position:at(mid[0],mid[1],x.z[pts.length>>1]+.6),label:{text:Math.round(x.h*FT)+' ft up',font:'600 11px system-ui,sans-serif',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,disableDepthTestDistance:Number.POSITIVE_INFINITY,distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,450)}}));return}

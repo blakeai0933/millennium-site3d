@@ -91,6 +91,15 @@ function fuse(res){const R=res.R-6,U=res.poles.filter(q=>q.util),O=res.poles.fil
   U.filter(q=>!used.has(q)).forEach(q=>P.pw.p.push([q.x,q.y,'p','',0,0,'','','L',{src:['L'],top:q.top,lv:q.lv,gz:q.g,dir:q.dir}]));
   P.pw.l=P.pw.l.filter(l=>l[2]!=='L');
   res.wires.forEach(w=>P.pw.l.push([w.pts.map(q=>[q[0],q[1]]),0,'L',0,{h:w.h,z:w.pts.map(q=>q[2])}]));
+  // lower levels: where two measured poles joined by a measured wire both carry hardware at the same height, a span at that level
+  // runs between them even when trees hid it from the survey. Drawn in 3D only, as "level on both poles".
+  const LP=P.pw.p.filter(o=>o[9].src.includes('L')&&o[9].lv),near=(x,y)=>res.wires.some(w=>w.pts.some(q=>(q[0]-x)**2+(q[1]-y)**2<=9));
+  for(let i=0;i<LP.length;i++)for(let j=i+1;j<LP.length;j++){const a=LP[i],b=LP[j],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(d<15||d>80)continue;
+    let ok=0,n=0;for(let t=.1;t<1;t+=.1){n++;if(near(a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])))ok++}if(ok<.6*n)continue;
+    if(LP.some(c=>c!==a&&c!==b&&Math.hypot(c[0]-a[0],c[1]-a[1])<d&&Math.hypot(c[0]-b[0],c[1]-b[1])<d&&segDist(c[0],c[1],a[0],a[1],b[0],b[1])<3))continue; // another pole stands between them
+    const top=Math.max(...res.wires.map(w=>w.h).filter(h=>Math.abs(h-a[9].lv[0])<1.2),0);
+    a[9].lv.forEach(v=>{if(top&&Math.abs(v-top)<1)return;const u=b[9].lv.find(x=>Math.abs(x-v)<=.9);if(u==null)return;const za=(a[9].gz||0)+v,zb=(b[9].gz||0)+u;
+      P.pw.l.push([[[a[0],a[1]],[(a[0]+b[0])/2,(a[1]+b[1])/2],[b[0],b[1]]],0,'L',0,{h:(v+u)/2,z:[za,(za+zb)/2-Math.min(.6,d/60),zb],est:1}])})}
   S.lidar={R:res.R,from:res.src.from,to:res.src.to,poles:U.length,wires:res.wires.length,drop}}
 S.init=(p,token)=>{P=p;lat=+p.lat;lon=+p.lon;tok=token||'';const pw=P.pw=P.pw||{};pw.l=Array.isArray(pw.l)?pw.l:[];pw.p=dedupe((Array.isArray(pw.p)?pw.p:[]).map(norm));refresh();return S};
 
@@ -113,7 +122,7 @@ S.load=()=>done||(done=(async()=>{const L=lidar();
 // what sits inside, or within its allowance of, the reach + 20 ft clearance
 S.summary=reach=>{const C=(reach+20)/FT;
   const all=P.pw.p.map((a,i)=>{const d=Math.hypot(a[0],a[1]);return {i,a,d,dft:Math.round(d*FT),inside:d<=C,edge:d>C&&d-a[9].al<=C}}),poles=all.filter(p=>!p.a[9].weak);
-  const lines=P.pw.l.filter(l=>l[2]!=='u').map(l=>({q:l[2]==='q',L:l[2]==='L',h:(l[4]||{}).h,likely:!!l[3],kv:l[1]||0,near:ptsDist(0,0,l[0])})).filter(l=>l.near<=C);
+  const lines=P.pw.l.filter(l=>l[2]!=='u'&&!(l[4]&&l[4].est)).map(l=>({q:l[2]==='q',L:l[2]==='L',h:(l[4]||{}).h,likely:!!l[3],kv:l[1]||0,near:ptsDist(0,0,l[0])})).filter(l=>l.near<=C);
   return {C,weak:all.filter(p=>p.a[9].weak&&p.dft<=300),inW:lines.filter(l=>l.L),inP:poles.filter(p=>p.inside),edgeP:poles.filter(p=>p.edge),inL:lines.filter(l=>!l.q&&!l.L),inQ:lines.filter(l=>l.q),
     inS:S.spans.filter(s=>segDist(0,0,s[0][0],s[0][1],s[1][0],s[1][1])<=C),
     review:poles.filter(p=>p.dft<=300||p.edge).sort((a,b)=>a.d-b.d)}};
