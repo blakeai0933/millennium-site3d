@@ -31,6 +31,7 @@ async function fetchPoints(lat,lon,R,prog){
     const s=W/2**d,x0=b[0]+x*s,y0=b[1]+y*s;if(x0+s<box[0]||x0>box[2]||y0+s<box[1]||y0>box[3])return;nodes.push(key);
     await Promise.all([0,1,2,3,4,5,6,7].map(i=>walk(h,d+1,x*2+(i&1),y*2+(i>>1&1),z*2+(i>>2&1))))};
   await walk(await H('0-0-0-0'),0,0,0,0);
+  nodes.sort(); // fixed tile order: the same site always reads the same points in the same order, so it always measures the same
   const LP=await lazperf();let cap=1<<20,n=0,px=new Float32Array(cap),py=new Float32Array(cap),pz=new Float32Array(cap),pc=new Uint8Array(cap),pr=new Uint8Array(cap);
   const grow=()=>{cap*=2;const g=(A,a)=>{const o=new A(cap);o.set(a);return o};px=g(Float32Array,px);py=g(Float32Array,py);pz=g(Float32Array,pz);pc=g(Uint8Array,pc);pr=g(Uint8Array,pr)};
   let done=0,bytes=0;
@@ -140,7 +141,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     around(x[i],y[i],1,(j,d)=>{const dh=hh-h[j];if(dh>=-.35&&dh<=.35)slab++;else if(dh>.6&&dh<=3.2)below++;else if(dh<-.6&&dh>=-3.2)below+=.5});
     if(below>8||slab>20||(roof||bm)[ci(y[i])*W+ci(x[i])])continue;
     const k=c2(y[i])*W2+c2(x[i]),q=cell[k]||(cell[k]={x:0,y:0,m:0,ix:[]});q.x+=x[i];q.y+=y[i];q.m++;q.ix.push(i)}
-  let Q=Object.values(cell);Q.forEach(q=>{q.x/=q.m;q.y/=q.m});
+  let Q=Object.keys(cell).map(Number).sort((p,q)=>p-q).map(k=>cell[k]);Q.forEach(q=>{q.x/=q.m;q.y/=q.m});
   const bk=q=>Math.floor((q.x+R)/8)+','+Math.floor((q.y+R)/8);
   const runs=[];let seed=12345;const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
   for(let guard=0;guard<160&&Q.length>12;guard++){let best=null;
@@ -151,6 +152,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
       if(ts.length<12)continue;ts.sort((p,q)=>p-q);let s=0,bs=0,bl=0,be=0;
       for(let i=1;i<=ts.length;i++){if(i===ts.length||ts[i]-ts[i-1]>8){const len=ts[i-1]-ts[s],m=i-s;if(len>=10&&m/len>=.4&&m>bl){bl=m;bs=ts[s];be=ts[i-1]}s=i}}
       if(bl&&(!best||bl>best.m))best={m:bl,ax:a.x,ay:a.y,ux,uy,t0:bs,t1:be}}
+    raw.guard=guard+1;
     if(!best||best.m<12)break;
     // refit the line through its cells, then read the returns along it
     {let sx=0,sy=0,m=0,sxx=0,sxy=0,syy=0;const inl=Q.filter(q=>{const dx=q.x-best.ax,dy=q.y-best.ay,t=dx*best.ux+dy*best.uy;return Math.abs(dx*best.uy-dy*best.ux)<=.6&&t>=best.t0-.5&&t<=best.t1+.5});
@@ -235,7 +237,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,arm:p.arm?1:0,row:p.row?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar15-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
+X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar16-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat+A.cy/111320,+lon+A.cx/111320/Math.cos(lat*RAD),A.R,p=>{X.pct=p;emit()});raw.pin=[-A.cx,-A.cy];X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
