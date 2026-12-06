@@ -255,6 +255,7 @@ function panel(C){const reach=+(C.LS.get('reach')||C.P.r||150),d=T.dem,st=d?stat
   $('trPm').onclick=()=>{T.pmode=!T.pmode;if(T.pmode&&T.pts.length>=2)T.pts=[];if(C.map)C.map.getCanvasContainer().style.cursor=T.pmode?'crosshair':'';panel(C)};
   if($('trPc'))$('trPc').onclick=()=>{T.pts=[];drawProfile(C);panel(C)};
   if($('trRetry'))$('trRetry').onclick=e=>{e.preventDefault();upgrade(C)};
+  try{window.SVU&&SVU.section(C)}catch(e){console.warn('utilities',e)}
   try{window.SVC&&SVC.section(C)}catch(e){console.warn('civil',e)}
   if(d)drawProfile(C);if(!T.pmode&&!T.pts.length&&$('trProf'))$('trProf').innerHTML='<div class="dim" style="margin-top:6px;font-size:12px">Turn on drawing, then tap two points on the map. Good for retaining-wall heights, ramp grades and the truck path in from the street.</div>';
   conditions(C).then(c=>{if(C.tab!=='terrain'||!$('trCond'))return;if($('trLidar'))$('trLidar').innerHTML=lidarHtml(c.li);
@@ -272,7 +273,7 @@ async function load(C){if(T.dem||T.busy)return;T.busy=true;
   if(C.tab==='terrain')panel(C);upgrade(C)}
 
 X.ground=(lon,lat)=>T.dem?sample(T.dem,...ll2p(T.dem,lon,lat)):NaN;
-X.layers=(t,C)=>{vis(t==='terrain');try{window.SVC&&SVC.layers(t==='terrain',C)}catch(e){}if(t!=='terrain'){const k=$('keyT');if(k)k.remove();if(C&&C.map)C.map.getCanvasContainer().style.cursor=''}};
+X.layers=(t,C)=>{vis(t==='terrain');try{window.SVC&&SVC.layers(t==='terrain',C)}catch(e){}try{window.SVU&&SVU.layers(t==='terrain',C)}catch(e){}if(t!=='terrain'){const k=$('keyT');if(k)k.remove();if(C&&C.map)C.map.getCanvasContainer().style.cursor=''}};
 X.tab=C=>{if(window.SVC&&!T.cvInit)T.cvInit=SVC.init(C.P).then(()=>{if(C.tab==='terrain'){panel(C);SVC.redraw(C)}});
   T.shade=C.LS.get('tshade')||T.shade;T.ci=C.LS.get('tci')||T.ci;const ct=C.LS.get('tct');if(ct!=null)T.contours=!!ct;
   if(C.map){ensureLayers(C);C.map.setCamera({center:[C.lon,C.lat],zoom:16.6,type:'ease',duration:600})}

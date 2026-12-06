@@ -24,6 +24,12 @@ Terrain and site conditions (`terrain.js`), all free and without keys, a screen 
 - **LiDAR age**: the USGS 3DEP index (layer 8, Lidar Point Cloud) lists the flights that cover the pin; the newest flight date is shown, because grading since then is not in the ground model.
 - **Site conditions at the pin**: FEMA National Flood Hazard Layer (zone and FIRM panel date), California Geological Survey liquefaction, landslide and Alquist-Priolo fault zones (and areas the state has not evaluated), and the NRCS soil survey through Soil Data Access (map unit, shrink-swell from linear extensibility, water table and bedrock depth). The panel turns what it finds into questions for the bid review (retaining walls, deep foundations, expansive-soil slabs, dewatering).
 
+Underground utilities (`utilities.js`), on the Terrain tab, no civil set needed:
+
+- Street photos: Mapillary detections within about 1,000 ft of fire hydrants, manholes, catch basins, water valves and junction / pull boxes (needs `MAPILLARY_TOKEN`).
+- LA County: one `identify` call to Public Works `sdn_style1` for storm drains, laterals, catch basins, maintenance holes, County CSMD sewers and Sanitation District trunk sewers, with size, material, owner and as-built drawing number.
+- The panel lists the nearest of each, flags storm drains 48 in. and larger within 300 ft and anything inside the crane reach + 20 ft ring, and says plainly that water, gas, power and telecom pipe maps are not public (811 / the utilities' own maps).
+
 Civil model (`civil.js`), on the Terrain tab:
 
 - A civil model is a small JSON file (`"v":1`) Claude writes after reading a bid's civil set and saves in the bid folder (`Z:\ESTIMATING\<state>\<bid>\Civil Model\`). It holds georeferenced `parcels`, spot `grades` (z in ft NAVD 88, kind FS/TC/TG/FG/TW/BW/FF), `pads`, `walls` (top/bottom), `stairs`, storm drain `structures` (grate, invert) and `utilities` (kind SD/TD/SS/W/FW/G/E/T/OH, proposed or existing, size, inverts), site `logistics` (gates, guard shacks, alleys, building heights, EV spaces), `findings` and its `sources` and georeference notes. Coordinates are [lon, lat].
