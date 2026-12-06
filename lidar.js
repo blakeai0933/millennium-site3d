@@ -98,7 +98,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   // a wire return has clear air right beneath it and almost nothing level with it; a roof is a dense sheet, a tree has returns below
   for(const i of el){const hh=h[i];if(hh<4.2||hh>40)continue;let below=0,slab=0;
     around(x[i],y[i],1,(j,d)=>{const dh=hh-h[j];if(dh>=-.35&&dh<=.35)slab++;else if(dh>.6&&dh<=3.2)below++;else if(dh<-.6&&dh>=-3.2)below+=.5});
-    if(below>8||slab>20)continue;
+    if(below>8||slab>20||bm[ci(y[i])*W+ci(x[i])])continue;
     const k=c2(y[i])*W2+c2(x[i]),q=cell[k]||(cell[k]={x:0,y:0,m:0,ix:[]});q.x+=x[i];q.y+=y[i];q.m++;q.ix.push(i)}
   let Q=Object.values(cell);Q.forEach(q=>{q.x/=q.m;q.y/=q.m});
   const QD=Q.map(q=>[q.x,q.y]);
@@ -137,19 +137,15 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
       const hs=T.map(p=>p.h).sort((a,b)=>a-b),os=T.map(p=>p.o).sort((a,b)=>a-b),o=os[os.length>>1];
       runs.push({pts:T.map(p=>[best.ax+p.t*best.ux+o*best.uy,best.ay+p.t*best.uy-o*best.ux,p.z,p.h]),h:hs[hs.length>>1],hmin:hs[0],len:T[T.length-1].t-T[0].t,ax:best.ax,ay:best.ay,ux:best.ux,uy:best.uy})})}
   // poles the wires hang from: under each wire, look for a vertical string of returns reaching up to it (trees often hide the lower shaft)
-  const seen=new Set();
-  runs.forEach(r=>{for(let j=0;j<r.pts.length;j++){const q=r.pts[j],p0=r.pts[Math.max(0,j-1)],p1=r.pts[Math.min(r.pts.length-1,j+1)],sl=Math.hypot(p1[0]-p0[0],p1[1]-p0[1])||1;
-    for(let s=-1.5;s<=1.5;s+=.5)for(let o=-1.5;o<=1.5;o+=.5){let ax=q[0]+s*(p1[0]-p0[0])/sl+o*r.uy,ay=q[1]+s*(p1[1]-p0[1])/sl-o*r.ux;const key=c2(ay)*W2+c2(ax);if(seen.has(key))continue;seen.add(key);
-      const wh=q[3],col=[];around(ax,ay,.5,i=>{if(h[i]<=wh+2.5)col.push(i)});if(col.length<5)continue;
-      let sx=0,sy=0;col.forEach(i=>{sx+=x[i];sy+=y[i]});ax=sx/col.length;ay=sy/col.length;if(solid(ax,ay))continue;
-      const hs=[];let rr=0;around(ax,ay,.4,(i,d)=>{if(h[i]<=wh+2.5&&h[i]>=1.5){hs.push(h[i]);rr+=d}});if(hs.length<5||Math.sqrt(rr/hs.length)>.28)continue;hs.sort((a,b)=>a-b);
-      // walk down from the wire: the string must be continuous for at least 4.5 m (15 ft) below it
-      let lo=hs[hs.length-1];if(lo<wh-1.2)continue;for(let i=hs.length-2;i>=0;i--){if(lo-hs[i]<=2.2)lo=hs[i];else break}
-      const top=hs[hs.length-1];if(top-lo<4.5)continue;
-      // and it must be thin: clear air beside it over that stretch, away from the wire heights
-      let inner=0,ann=0;around(ax,ay,1.6,(i,d)=>{const hh=h[i];if(hh<lo||hh>wh-1.5)return;if(d<=.2025)inner++;else if(d>=.64)ann++});
-      if(inner<4||(inner/.64)/(ann/6+.15)<3)continue;
-      cand2.push({x:ax,y:ay,top,inner:hs.length,ratio:99,lo})}}});
+  const occAt=(ax,ay,wh)=>{const lo=Math.max(2,wh-8),nb=Math.ceil(wh-.5-lo),bins=new Uint8Array(nb+1);let m=0;around(ax,ay,.4,i=>{const hh=h[i];if(hh>=lo&&hh<wh-.5){bins[Math.floor(hh-lo)]=1;m++}});let o=0;for(let b=0;b<nb;b++)o+=bins[b];return [o,m,nb]};
+  runs.forEach(r=>{const hits=[];for(let j=0;j<r.pts.length-1;j++){const p=r.pts[j],q=r.pts[j+1],L=Math.hypot(q[0]-p[0],q[1]-p[1]);
+    for(let s=0;s<L;s+=.5){const f=s/L,bx=p[0]+f*(q[0]-p[0]),by=p[1]+f*(q[1]-p[1]),wh=p[3]+f*(q[3]-p[3]);
+      for(let o=-1;o<=1;o+=.5){let ax=bx+o*r.uy,ay=by-o*r.ux;if(solid(ax,ay))continue;let [oc,m,nb]=occAt(ax,ay,wh);if(nb<5||oc<Math.min(5,nb-1))continue;
+        let sx=0,sy=0,sm=0;around(ax,ay,.5,i=>{if(h[i]>=2&&h[i]<wh-.5){sx+=x[i];sy+=y[i];sm++}});ax=sx/sm;ay=sy/sm;[oc,m,nb]=occAt(ax,ay,wh);if(oc<Math.min(5,nb-1))continue;
+        // thin: the same test 1.2 m and 1.8 m to either side of the wire finds little
+        let side=0;for(const d of [-1.8,-1.2,1.2,1.8])side=Math.max(side,occAt(ax+d*r.uy,ay-d*r.ux,wh)[0]);if(side>oc-3)continue;
+        let top=wh;around(ax,ay,.6,i=>{if(h[i]>top&&h[i]<=wh+3)top=h[i]});hits.push({x:ax,y:ay,top,inner:m,oc,ratio:99})}}}
+    hits.sort((a,b)=>b.oc-a.oc||b.inner-a.inner);const keep=[];for(const p of hits)if(!keep.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<64))keep.push(p);cand2.push(...keep)});
   cand2.sort((a,b)=>b.inner-a.inner);for(const p of cand2){const near=poles.find(q=>(q.x-p.x)**2+(q.y-p.y)**2<4);if(near){near.top=Math.max(near.top,p.top);continue}p.g=gAt(p.x,p.y);poles.push(p)}
   // a pole that wires come to is a utility pole; one that stands alone is a light, signal or flag pole (or a palm)
   poles.forEach(p=>{p.att=[];runs.forEach(r=>{let bd=6.25,bh=0;for(const q of r.pts){const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;bh=q[3]}}if(bh&&bh<=p.top+1.5)p.att.push(bh)});p.att.sort((a,b)=>b-a);p.util=p.att.length>0});
