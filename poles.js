@@ -23,6 +23,7 @@ const AL1=4.5,AL2=3,AL3=6; // m: position allowance for one mapped source (15 ft
                             // repeat sightings of one pole are commonly 3 to 7 m apart)
 const AREA=300;     // m: how far from the pin live poles are kept
 const S=window.SVPOLES={state:'idle',note:'',spans:[],live:null,lidar:null};
+const TRUST=false; // LiDAR may add and sharpen poles, but until it is verified against street photos it never removes or demotes one
 const ALL=.6; // m: allowance for a pole measured in LiDAR (2 ft)
 let P=null,lat=0,lon=0,tok='',done=null;
 const r5=v=>Math.round(v*2)/2;
@@ -44,7 +45,7 @@ function dedupe(rows){const out=[];
   return out}
 
 // likely spans: a pole no mapped line reaches is joined to its nearest pole, and to a second one on its other side
-function infer(){const LR=S.lidar?S.lidar.R-6:0;const ps=P.pw.p.map((a,i)=>({i,x:a[0],y:a[1],k:a[2],w:a[9].weak})).filter(p=>p.k==='p'&&!p.w&&Math.hypot(p.x,p.y)<=260&&Math.hypot(p.x,p.y)>LR);
+function infer(){const LR=TRUST&&S.lidar?S.lidar.R-6:0;const ps=P.pw.p.map((a,i)=>({i,x:a[0],y:a[1],k:a[2],w:a[9].weak})).filter(p=>p.k==='p'&&!p.w&&Math.hypot(p.x,p.y)<=260&&Math.hypot(p.x,p.y)>LR);
   const seen=new Set(),out=[];
   ps.filter(p=>lineDist(p.x,p.y)>SERVED).forEach(p=>{
     const nb=ps.filter(q=>q!==p).map(q=>({q,d:Math.hypot(q.x-p.x,q.y-p.y),a:Math.atan2(q.y-p.y,q.x-p.x)})).filter(o=>o.d>=SPAN[0]&&o.d<=SPAN[1]).sort((a,b)=>a.d-b.d);
@@ -87,6 +88,7 @@ function fuse(res){if((res.den||0)<8){S.lidar=null;S.lidarNote=`the public LiDAR
   P.pw.p.forEach(o=>{const m=o[9];delete m.weak;delete m.hid;m.src=m.src.filter(s=>s!=='L');if(o[2]!=='p'||Math.hypot(o[0],o[1])>R)return;
     const hit=U.map(q=>[q,Math.hypot(q.x-o[0],q.y-o[1])]).filter(h=>h[1]<=9&&!used.has(h[0])).sort((a,b)=>a[1]-b[1])[0];
     if(hit){const q=hit[0];used.add(q);o[0]=q.x;o[1]=q.y;m.src.push('L');Object.assign(m,{top:q.top,lv:q.lv,gz:q.g,dir:q.dir});return}
+    if(!TRUST)return;
     const lamp=O.map(q=>[q,Math.hypot(q.x-o[0],q.y-o[1])]).filter(h=>h[1]<=7).sort((a,b)=>a[1]-b[1])[0];
     if(!lamp&&SVLIDAR.blindAt(res,o[0],o[1])){m.hid=1;drop.hid++;return}
     if(lamp){m.weak='light';m.top=lamp[0].top;m.gz=lamp[0].g;o[0]=lamp[0].x;o[1]=lamp[0].y;drop.light++}else{m.weak='gone';drop.gone++}});
