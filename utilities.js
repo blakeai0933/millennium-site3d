@@ -38,7 +38,7 @@ async function load(C){const {lat,lon}=C,d=0.0028,k=Math.cos(lat*RAD),dx=d/k,box
       (j.results||[]).forEach(f=>{const k=kind(f.layerId),a={},g=f.geometry||{};if(!k)return;
         Object.entries(f.attributes||{}).forEach(([n,v])=>{const s=String(v==null?'':v).trim();if(s&&!/^(null|not coded|unknown|0)$/i.test(s))a[n]=s});
         if(g.paths)g.paths.forEach(p=>{if(p.length>1)out.lines.push({k,pts:p.map(q=>[+q[0],+q[1]]),a})});
-        else if(isFinite(g.x)&&isFinite(g.y))out.pts.push({k,ll:[+g.x,+g.y],src:'laco',a})});out.src.laco=true})().catch(e=>out.notes.push('LA County storm drain / sewer: '+(e.message||e))));
+        else if(isFinite(g.x)&&isFinite(g.y))out.pts.push({k,ll:[+g.x,+g.y],src:'laco',a})});out.src.laco=out.lines.length+out.pts.filter(q=>q.src==='laco').length>0})().catch(e=>out.notes.push('LA County storm drain / sewer: '+(e.message||e))));
   await Promise.all(jobs);return out}
 
 // ---------- map ----------
@@ -84,7 +84,7 @@ X.section=C=>{const side=$('side');if(!side)return;let el=$('utSec');if(!el){el=
   if(s.photo.find(o=>o.k==='hydrant'))asks.push('Fire hydrants nearby mean a water main runs in those streets; the new service and fire line tie in there.');
   const links=s.drains.map(o=>o.l.a.DWGNO).filter((v,i,a)=>v&&a.indexOf(v)===i).slice(0,4);
   el.innerHTML=`<h4>Underground utilities</h4>
-    <div class="dim" style="font-size:12px">From public maps and street photos, no civil set needed.${D.src.laco?' LA County storm drain and sewer network included.':inLA(C.lat,C.lon)?'':' No public pipe map hooked up for this county yet; street photos only.'}</div>
+    <div class="dim" style="font-size:12px">From public maps and street photos, no civil set needed.${D.src.laco?' LA County storm drain and sewer network included.':' No county storm drain or sewer map is hooked up for this area yet, so this is street photos only.'}</div>
     ${rows.length?`<div class="kv" style="grid-template-columns:auto minmax(0,1fr);gap:6px 10px;margin-top:6px">${rows.map(([k,v,d])=>`<span class="dim">${esc(k)}</span><div>${v}<div class="dim" style="font-size:11px">nearest ${esc(d)} from the pin</div></div>`).join('')}</div>`:'<div style="margin-top:6px">Nothing found within 1,000 ft. That can mean no street-photo coverage here, not no utilities.</div>'}
     <label class="ck" style="margin-top:6px"><input type="checkbox" id="utOn" ${S.on?'checked':''}> Show on the map</label>
     <div class="dim" style="font-size:11px;margin-top:4px">Map: blue lines storm drains (thick = 48" and up), light blue laterals, brown dashed sewers; dots red hydrant, gray manhole, blue catch basin / valve, orange pull box. White ring = from street photos.</div>
