@@ -67,7 +67,13 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   const gAt=(px,py)=>{const v=gz[ci(py)*W+ci(px)];return v===v?v:0};
   const h=new Float32Array(n);for(let i=0;i<n;i++)h[i]=z[i]-gAt(x[i],y[i]);
   // roofs and dense canopy: cells full of raised returns with no ground seen beneath, grown by 2 m so walls and eaves are covered
-  const ec=new Uint16Array(W*W);for(let i=0;i<n;i++)if(c[i]!==2&&h[i]>=2.5)ec[ci(y[i])*W+ci(x[i])]++;
+  const ec=new Uint16Array(W*W),elo=new Float32Array(W*W).fill(1e9),ehi=new Float32Array(W*W).fill(-1e9);
+  for(let i=0;i<n;i++)if(c[i]!==2&&h[i]>=2.5){const k=ci(y[i])*W+ci(x[i]);ec[k]++;if(z[i]<elo[k])elo[k]=z[i];if(z[i]>ehi[k])ehi[k]=z[i]}
+  // a roof, deck or balcony: a cell of raised returns all at one height with no ground seen through it (a tree fills many heights).
+  // Grown by one cell, it marks where a building face stands, so a wall is never read as a pole.
+  const flat0=new Uint8Array(W*W);for(let k=0;k<W*W;k++)flat0[k]=gn[k]===0&&ec[k]>=5&&ehi[k]-elo[k]<=1?1:0;
+  const flat=flat0.slice();for(let Y=1;Y<W-1;Y++)for(let Xc=1;Xc<W-1;Xc++){const k=Y*W+Xc;if(flat0[k])flat[k-1]=flat[k+1]=flat[k-W]=flat[k+W]=flat[k-W-1]=flat[k-W+1]=flat[k+W-1]=flat[k+W+1]=1}
+  const onBldg=(px,py)=>flat[ci(py)*W+ci(px)]===1;
   let bm=new Uint8Array(W*W);for(let k=0;k<W*W;k++)bm[k]=gn[k]===0&&ec[k]>=5?1:0;
   const roof=bm.slice(),roof1=bm.slice();for(let Y=1;Y<W-1;Y++)for(let Xc=1;Xc<W-1;Xc++){const k=Y*W+Xc;if(roof[k])roof1[k-1]=roof1[k+1]=roof1[k-W]=roof1[k+W]=roof1[k-W-1]=roof1[k-W+1]=roof1[k+W-1]=roof1[k+W+1]=1}
   const wallish=(px,py)=>roof1[ci(py)*W+ci(px)]===1;
@@ -90,9 +96,9 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   const cand=[];
   for(let Y=1;Y<W2-1;Y++)for(let Xc=1;Xc<W2-1;Xc++){const k=Y*W2+Xc;if(cnt[k+1]===cnt[k])continue;
     let ax=(Xc+.5)/2-R,ay=(Y+.5)/2-R,c=col(ax,ay);if(c.o<5)continue;ax=c.sx/c.m;ay=c.sy/c.m;c=col(ax,ay);if(c.o<6)continue;
-    c.hs.sort((p,q)=>p-q);let top=c.hs[0];for(const v of c.hs){if(v-top<=4)top=v;else break}if(top<6)continue;
-    const lim=Math.min(top,9);let ring=0;around(ax,ay,2,(i,d)=>{const hh=h[i];if(hh>=2&&hh<=lim&&d>=.81)ring++});
-    if(ring>c.m)continue;cand.push({x:ax,y:ay,top,inner:c.m,ring})}
+    if(onBldg(ax,ay))continue;c.hs.sort((p,q)=>p-q);let top=c.hs[0];for(const v of c.hs){if(v-top<=4)top=v;else break}if(top<6||top>27)continue;
+    const lim=Math.min(top,9);let ring=0,low=0;around(ax,ay,2,(i,d)=>{const hh=h[i];if(hh<2||hh>lim)return;if(d>=.81)ring++;else if(d<=.16)low++});
+    if(ring>Math.max(10,2.5*low))continue;cand.push({x:ax,y:ay,top,inner:c.m,ring})}
   cand.sort((p,q)=>q.inner-p.inner);const poles=[],cand2=[];
   for(const p of cand)if(!poles.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<2.25))poles.push(p);
   poles.forEach(p=>{p.g=gAt(p.x,p.y)});
