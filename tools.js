@@ -1,4 +1,4 @@
-// Millennium Site Viewer: tabs, Google 3D (site3d.js), street photos and the extra live feeds (extras.js) and Azure Maps tools (satellite, truck route, traffic, weather).
+// Millennium Site Viewer: tabs, Google 3D (site3d.js), street photos and the extra live feeds (extras.js), terrain and site conditions (terrain.js) and Azure Maps tools (satellite, truck route, traffic, weather).
 // Everything about the site arrives in the link's #hash, which browsers never send to the web server.
 (()=>{
 const $=id=>document.getElementById(id);
@@ -30,7 +30,7 @@ const loadScript=src=>loaded[src]||(loaded[src]=new Promise((res,rej)=>{const s=
 const loadCss=href=>{if(document.querySelector(`link[href="${href}"]`))return;const l=document.createElement('link');l.rel='stylesheet';l.href=href;document.head.appendChild(l)};
 
 // ---------- tabs ----------
-const TABS=['3d','fly','street','sat','route','traffic','wx'];
+const TABS=['3d','fly','street','sat','terrain','route','traffic','wx'];
 let tab=null,started3d=false;
 async function show(t){if(!TABS.includes(t))t='3d';tab=t;
   document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b.dataset.t===t));
@@ -48,7 +48,7 @@ async function show(t){if(!TABS.includes(t))t='3d';tab=t;
 document.querySelectorAll('#tabs button').forEach(b=>b.onclick=()=>show(b.dataset.t));
 // extras.js (street photos, radar, wildfires, Caltrans cameras, Sentinel-2) gets the map and site through CTX
 const CTX={get map(){return map},get tab(){return tab},lat,lon,P,LS,loadScript:s=>loadScript(s),loadCss:h=>loadCss(h),show:t=>show(t)};
-const xLayers=t=>{try{window.SVX&&SVX.layers(t,CTX)}catch(e){console.warn('extras',e)}};
+const xLayers=t=>{try{window.SVX&&SVX.layers(t,CTX)}catch(e){console.warn('extras',e)}try{window.SVT&&SVT.layers(t,CTX)}catch(e){console.warn('terrain',e)}};
 const xTab=t=>{try{if(window.SVX&&tab===t)SVX.tab(t,CTX)}catch(e){console.warn('extras',e)}};
 
 // ---------- Azure Maps ----------
@@ -118,6 +118,7 @@ async function mapTab(t){const side=$('side');
     if(t==='sat'||t==='traffic')map.setCamera({center:[lon,lat],zoom:t==='sat'?18:14,type:'ease',duration:600});
     if(routeSrc&&t!=='route')routeSrc.clear()}
   if(t==='sat'){side.innerHTML=satPanel();xTab('sat')}
+  else if(t==='terrain'){try{window.SVT?SVT.tab(CTX):side.innerHTML='<div class="alert">The terrain tools did not load.</div>'}catch(e){side.innerHTML=`<div class="alert">${esc(e.message||e)}</div>`}}
   else if(t==='route')routePanel();
   else if(t==='traffic'){trafficPanel();xTab('traffic')}
   else if(t==='wx')weatherPanel().then(()=>xTab('wx'));

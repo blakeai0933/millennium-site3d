@@ -9,12 +9,20 @@ A jobsite viewer for Millennium Reinforcing's Bid Pipeline Map, with seven tabs:
 - **Flyover**: Google 3D Maps fly-in and orbit of the site.
 - **Street**: Google Street View at the site, opened facing the site pin, with the photo date and how far the camera is from the pin. Mapillary photos as a second source (needs the `MAPILLARY_TOKEN` secret), plus links to KartaView and Panoramax. Google bills one Dynamic Street View load each time the tab is first opened (5,000 a month are free).
 - **Weather**: Azure Maps current conditions, 24-hour forecast with gusts, and severe-weather alerts.
+- **Terrain**: ground slope colors or hillshade, contours and a two-click ground profile, plus site conditions at the pin (see below).
 
 Extra live feeds (`extras.js`), all free and without keys:
 
 - **Weather tab**: live rain radar (NWS NEXRAD mosaic served by the Iowa Environmental Mesonet), the National Weather Service 7-day forecast as daily peak gust, wind, rain chance and rain amount (api.weather.gov), and wildfires within 60 miles: active perimeters from the National Interagency Fire Center (WFIGS) and NASA VIIRS heat detections from the last 7 days.
 - **Traffic tab**: Caltrans highway cameras within 5 miles (Caltrans GIS CCTV layer), as dots on the map and still pictures in the panel.
 - **Satellite tab**: Sentinel-2 before and after. Scenes are found through Element 84's Earth Search catalog and the pixels are read in the browser from the public cloud-optimized GeoTIFFs with geotiff.js (only the block around the site is downloaded). 10 m per pixel, a new pass about every 5 days.
+
+Terrain and site conditions (`terrain.js`), all free and without keys, a screen for the bid review:
+
+- **Ground model**: AWS Terrain Tiles (terrarium PNGs, USGS 3DEP data as compiled around 2017, about 13 ft pixels) load first; the live USGS 3DEP elevation service (`3DEPElevation/ImageServer/exportImage`, 8 ft pixels) replaces them when it answers. The live service is slow (15-20 s) and sometimes times out, so the page waits up to 45 s, retries once and offers a retry link. Do not add `noDataInterpretation` to that request: the service refuses it.
+- **Slope, hillshade, contours and profile** are computed in the browser from that grid: slope by Horn's method in five bands (0-5, 5-10, 10-15, 15-25, over 25%), contours by marching squares at 1/2/5/10/20 ft depending on relief, and a profile between two tapped points with the average grade and the steepest 20 ft stretch. The panel gives the grade change and slope share inside the crane-reach ring.
+- **LiDAR age**: the USGS 3DEP index (layer 8, Lidar Point Cloud) lists the flights that cover the pin; the newest flight date is shown, because grading since then is not in the ground model.
+- **Site conditions at the pin**: FEMA National Flood Hazard Layer (zone and FIRM panel date), California Geological Survey liquefaction, landslide and Alquist-Priolo fault zones (and areas the state has not evaluated), and the NRCS soil survey through Soil Data Access (map unit, shrink-swell from linear extensibility, water table and bedrock depth). The panel turns what it finds into questions for the bid review (retaining walls, deep foundations, expansive-soil slabs, dewatering).
 
 Pole and line cross-check (`poles.js`), for the crane safety review on the Satellite and Truck route tabs:
 
