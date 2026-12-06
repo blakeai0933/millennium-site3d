@@ -42,6 +42,9 @@ function wallInfo(w){const gz=w.line.map(p=>ground(...p)).filter(isFinite),lo=gz
   let len=0;for(let i=1;i<w.line.length;i++){const [a,b]=[w.line[i-1],w.line[i]],k=Math.cos(a[1]*Math.PI/180);len+=Math.hypot((b[0]-a[0])*k,b[1]-a[1])*111320*3.28084}
   const h=w.top!=null&&w.bottom!=null?w.top-w.bottom:w.top!=null&&lo!=null?w.top-lo:null;return {len,h,lo,hi}}
 
+// top of a structure: its grate, else the nearest plan grade within 20 ft, else the ground model
+const feet=(a,b)=>{const k=Math.cos(a[1]*Math.PI/180);return Math.hypot((b[0]-a[0])*k,b[1]-a[1])*111320*3.28084};
+function topOf(m,s){if(s.grate!=null)return s.grate;let best=null,bd=20;m.grades.forEach(g=>{const d=feet(g.ll,s.ll);if(d<bd){bd=d;best=g.z}});return best!=null?best:ground(...s.ll)}
 // ---------- map layers ----------
 const COL={SD:'#36c6ff',TD:'#7fe3ff',SS:'#b07a3c',W:'#3d7bff',FW:'#ff5d5d',G:'#ffd400',E:'#ff8a1e',T:'#ff6fd8',OH:'#e0312b'};
 const LOGC={gate:'#f2b01e',guard:'#f2b01e',building:'#c9d3db',alley:'#9fb0bf',ev:'#2e9e6a',staging:'#2e9e6a',fire:'#e0312b',note:'#9fb0bf'};
@@ -73,7 +76,7 @@ function draw(C){const map=C.map,m=S.model;if(!map||!window.atlas||!m)return;con
   if(S.show.site)m.stairs.forEach(s=>fs.push(F(new atlas.data.Point(s.ll),{k:'stair',lab:'stairs'})));
   if(S.show.utils){m.utilities.forEach(u=>{const ex=u.status!=='proposed';fs.push(F(new atlas.data.LineString(u.line),{k:'util',c:COL[u.kind]||'#cfd8dc',ex}));
       fs.push(F(new atlas.data.LineString(u.line),{k:'utillab',lab:`${u.status==='proposed'?'PR ':'EX '}${u.kind}${u.size?' '+u.size:''}`}))});
-    m.structures.forEach(s=>{const gz=ground(...s.ll),top=s.grate!=null?s.grate:gz,dep=s.inv!=null&&isFinite(top)?top-s.inv:null;
+    m.structures.forEach(s=>{const top=topOf(m,s),dep=s.inv!=null&&isFinite(top)?top-s.inv:null;
       fs.push(F(new atlas.data.Point(s.ll),{k:'struct',lab:`${s.kind}${s.inv!=null?' INV '+s.inv.toFixed(2):''}${dep!=null?` · ${f1(dep)} ft deep`:''}`}))})}
   if(S.show.grades){const cmp=compare(m),byP=new Map(cmp.g.map(o=>[o.p,o.dz]));
     m.grades.forEach(g=>{const dz=byP.get(g);const c=dz==null?'#c9d3db':Math.abs(dz)<0.5?'#2e9e6a':dz>0?'#f2b01e':'#36c6ff';
@@ -90,8 +93,8 @@ X.section=C=>{const side=$('side');if(!side)return;let el=$('cvSec');if(!el){el=
   const open=`<label class="btn" style="display:inline-flex;align-items:center;gap:6px;cursor:pointer;margin-top:4px">${m?'Open another civil model':'Open civil model (.json)'}<input type="file" id="cvFile" accept=".json,application/json" hidden></label>`;
   if(!m){el.innerHTML=`<h4>Civil model</h4>${S.err?`<div class="alert">${esc(S.err)}</div>`:''}<div class="dim" style="font-size:12px">After Claude reads a bid's civil set, it saves a civil model file in the bid folder (for example <b>Z:\\ESTIMATING\\…\\Civil Model\\</b>). Open it here to see pads, walls, storm drain, utilities and site logistics on this map. The file stays on your computer.</div>${open}`;bind(C);return}
   const cmp=compare(m),walls=m.walls.map(w=>({w,i:wallInfo(w)}));
-  const datum=cmp.med==null?'':Math.abs(cmp.med)<=1?`<span class="flag">Matches</span>Plan grades are within ${f1(Math.abs(cmp.med))} ft of the ground model on average.`:`<span class="flag amb">Check</span>Plan grades sit ${sgn(cmp.med)} ft from the ground model on average: the ground changed since the LiDAR flight, or the plan uses another datum.`;
-  const deep=m.structures.map(s=>{const gz=ground(...s.ll),top=s.grate!=null?s.grate:gz;return {s,dep:s.inv!=null&&isFinite(top)?top-s.inv:null}});
+  const datum=cmp.med==null?'':Math.abs(cmp.med)<=1?`<span class="flag">Matches</span>Plan grades are within ${f1(Math.abs(cmp.med))} ft of the ground model on average.`:`<span class="flag amb">Check</span>Plan grades sit ${sgn(cmp.med)} ft from the ground model on average. Usual reasons: the site is on a raised slab, dock or courtyard among buildings (bare-earth LiDAR fills building footprints from the street grades around them), the ground changed since the LiDAR flight, or the plan uses another datum. Trust the plan's own existing grades there.`;
+  const deep=m.structures.map(s=>{const top=topOf(m,s);return {s,dep:s.inv!=null&&isFinite(top)?top-s.inv:null}});
   const ut=m.utilities.reduce((a,u)=>{const k=(u.status==='proposed'?'Proposed ':'Existing ')+u.kind;a[k]=(a[k]||0)+1;return a},{});
   const lg=m.logistics.map((l,i)=>`<button type="button" data-ll="${l.ll.join(',')}">${esc(l.name||l.kind)}</button>`).join('');
   el.innerHTML=`<h4>Civil model</h4>
@@ -100,7 +103,7 @@ X.section=C=>{const side=$('side');if(!side)return;let el=$('cvSec');if(!el){el=
     ${m.datum?`<div class="dim" style="font-size:11px">${esc(m.datum)}</div>`:''}
     <div class="row" style="margin-top:6px">${[['grades','Grades'],['site','Walls & stairs'],['utils','Utilities'],['log','Logistics']].map(([k,t])=>`<label class="ck"><input type="checkbox" data-cv="${k}" ${S.show[k]?'checked':''}> ${t}</label>`).join('')}</div>
     ${cmp.n?`<div class="row" style="margin:4px 0">${datum}</div><div class="dim" style="font-size:12px">${cmp.n} spot grades compared: ${f1(cmp.cut)} to ${sgn(cmp.fill)} ft against the ground model. Dots: green within ½ ft, amber fill, blue cut.</div>`:''}
-    ${m.pads.length?`<table style="margin-top:6px"><thead><tr><th>Pad</th><th>Elev</th><th>Ground</th></tr></thead><tbody>${m.pads.map(p=>{const gz=p.poly.map(q=>ground(...q)).filter(isFinite);return `<tr><td style="white-space:normal">${esc(p.name)}</td><td>${p.z!=null?p.z.toFixed(2):'–'}</td><td>${gz.length?f1(Math.min(...gz))+'–'+f1(Math.max(...gz)):'–'}</td></tr>`}).join('')}</tbody></table>`:''}
+    ${m.pads.length?`<table style="margin-top:6px"><thead><tr><th>Pad</th><th>Elev</th><th>Ground model</th></tr></thead><tbody>${m.pads.map(p=>{const gz=p.poly.map(q=>ground(...q)).filter(isFinite);return `<tr><td style="white-space:normal">${esc(p.name)}</td><td>${p.z!=null?p.z.toFixed(2):'–'}</td><td>${gz.length?f1(Math.min(...gz))+'–'+f1(Math.max(...gz)):'–'}</td></tr>`}).join('')}</tbody></table>`:''}
     ${walls.length?`<table style="margin-top:6px"><thead><tr><th>Wall</th><th>Length</th><th>Height</th></tr></thead><tbody>${walls.map(({w,i})=>`<tr title="${esc(w.note||w.keynote||'')}"><td style="white-space:normal">${esc(w.name)}</td><td>${Math.round(i.len)} ft</td><td>${i.h!=null?'~'+f1(i.h)+' ft':'–'}</td></tr>`).join('')}</tbody></table>`:''}
     ${deep.length?`<table style="margin-top:6px"><thead><tr><th>Structure</th><th>Invert</th><th>Depth</th></tr></thead><tbody>${deep.map(({s,dep})=>`<tr><td>${esc(s.kind)}</td><td>${s.inv!=null?s.inv.toFixed(2):'–'}</td><td>${dep!=null?f1(dep)+' ft':'–'}</td></tr>`).join('')}</tbody></table>`:''}
     ${Object.keys(ut).length?`<div class="dim" style="font-size:12px;margin-top:6px">Utilities: ${Object.entries(ut).map(([k,v])=>`${v} ${k}`).join(' · ')}</div>`:''}
