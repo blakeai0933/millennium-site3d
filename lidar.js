@@ -95,9 +95,11 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
 
   // --- wires: sparse returns hanging over open ground that line up, at a steady height ---
   const cell={};let nq=0;
-  for(const i of el){const hh=h[i];if(hh<4.2||hh>40)continue;const k1=ci(y[i])*W+ci(x[i]);if(gn[k1]<2||bm[k1])continue;
-    const k=c2(y[i])*W2+c2(x[i]);let hiN=0;for(let j=cnt[k];j<cnt[k+1];j++)if(h[ord[j]]>=2.5)hiN++;if(hiN>7)continue;
-    const q=cell[k]||(cell[k]={x:0,y:0,m:0,ix:[]});q.x+=x[i];q.y+=y[i];q.m++;q.ix.push(i)}
+  // a wire return has clear air right beneath it and almost nothing level with it; a roof is a dense sheet, a tree has returns below
+  for(const i of el){const hh=h[i];if(hh<4.2||hh>40)continue;let below=0,slab=0;
+    around(x[i],y[i],1,(j,d)=>{const dh=hh-h[j];if(dh>=-.35&&dh<=.35)slab++;else if(d<=.1225&&dh>.7&&dh<=3)below++});
+    if(below||slab>20)continue;
+    const k=c2(y[i])*W2+c2(x[i]),q=cell[k]||(cell[k]={x:0,y:0,m:0,ix:[]});q.x+=x[i];q.y+=y[i];q.m++;q.ix.push(i)}
   let Q=Object.values(cell);Q.forEach(q=>{q.x/=q.m;q.y/=q.m});
   const QD=Q.map(q=>[q.x,q.y]);
   const bk=q=>Math.floor((q.x+R)/8)+','+Math.floor((q.y+R)/8);
