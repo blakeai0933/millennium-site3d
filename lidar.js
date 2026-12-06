@@ -97,8 +97,8 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   const cell={};let nq=0;
   // a wire return has clear air right beneath it and almost nothing level with it; a roof is a dense sheet, a tree has returns below
   for(const i of el){const hh=h[i];if(hh<4.2||hh>40)continue;let below=0,slab=0;
-    around(x[i],y[i],1,(j,d)=>{const dh=hh-h[j];if(dh>=-.35&&dh<=.35)slab++;else if(d<=.1225&&dh>.7&&dh<=3)below++});
-    if(below||slab>20)continue;
+    around(x[i],y[i],1,(j,d)=>{const dh=hh-h[j];if(dh>=-.35&&dh<=.35)slab++;else if(dh>.6&&dh<=3.2)below++;else if(dh<-.6&&dh>=-3.2)below+=.5});
+    if(below>8||slab>20)continue;
     const k=c2(y[i])*W2+c2(x[i]),q=cell[k]||(cell[k]={x:0,y:0,m:0,ix:[]});q.x+=x[i];q.y+=y[i];q.m++;q.ix.push(i)}
   let Q=Object.values(cell);Q.forEach(q=>{q.x/=q.m;q.y/=q.m});
   const QD=Q.map(q=>[q.x,q.y]);
