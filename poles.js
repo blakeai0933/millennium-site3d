@@ -120,7 +120,10 @@ S.load=()=>done||(done=(async()=>{const L=lidar();
         bbox:[lon-dx,lat-d,lon+dx,lat+d].map(v=>v.toFixed(6)).join(','),object_values:'object--support--utility-pole',limit:'1000'}));
       feats=(j.data||[]).map(f=>({id:f.id,geometry:f.geometry,last_seen_at:f.last_seen_at,images:{data:((f.images||{}).data||[]).slice(0,12).map(i=>({id:i.id}))}}));
       try{sessionStorage.setItem(key,JSON.stringify(feats))}catch(e){}}
-    merge(feats);refresh();S.state='ok';S.note=''}
+    merge(feats);refresh();S.state='ok';S.note='';
+    // do street photos actually cover the ground near the pin? (a pole count from blocks away says nothing about this frontage)
+    try{const d=85/111320,dx=d/Math.cos(lat*RAD),j=await getJson('https://graph.mapillary.com/images?'+new URLSearchParams({access_token:tok,fields:'id,computed_geometry',bbox:[lon-dx,lat-d,lon+dx,lat+d].map(v=>v.toFixed(6)).join(','),limit:'500'}));
+      S.cover=(j.data||[]).filter(p=>{const g=(p.computed_geometry||{}).coordinates;if(!g)return false;const [x,y]=toXY(+g[0],+g[1]);return Math.hypot(x,y)<=85}).length}catch(e){S.cover=null}}
   catch(e){S.state='err';S.note='The street-photo pole check could not load ('+(e.message||e)+'). Poles shown are the mapped ones only.'}
   emit();await L;if(window.SVLIDAR&&SVLIDAR.res){fuse(SVLIDAR.res);refresh();emit()}})());
 
