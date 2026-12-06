@@ -79,3 +79,16 @@ AWS, no key; 15 to 50 MB, decoded in the browser with laz-perf, Apache-2.0, in `
 
 Limits: anything built or removed since the survey date is not reflected; a pole fully inside dense canopy can be missed;
 surveys under about 8 points per square metre (San Diego 2015, the 2018 wildfire surveys) are ignored.
+
+Checks added after the three-site review (W 3rd St, Hyperion Ave, N Lake Ave):
+
+- **Hidden lower shaft.** On a busy street the bottom of a pole is often hidden by awnings, trucks and signs. A second pass looks for
+  the upper shaft alone (returns at 4+ different metres between 7 and 21 m, everything near it inside crossarm reach, no slab on top).
+  These count only when they stand in a row of measured poles.
+- **Rows.** Row fill needs all three poles within 8 ft of each other in height, and repeats until no more poles join. A span drawn on
+  row evidence needs four poles on one line, or three with crossarms pointing along it; three poles line up by chance too often.
+- **Building edges.** Floor edges and ledges (above all on a building under construction during the flight) read as straight lines in
+  the air. They stack: six or more levels on one plan line, four or more a storey apart, or a short line above 65 ft. The whole stack
+  is dropped, with any "pole" standing on it.
+- **Clear needs photos of this frontage.** The panel reads Clear only when at least 8 street photos lie within 280 ft of the pin.
+  Pole reports from blocks away say nothing about this frontage, and trees can hide a whole pole from the survey. Otherwise: Not verified.
