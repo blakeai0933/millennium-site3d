@@ -54,8 +54,8 @@ X.fetchPoints=fetchPoints;
 X.spans=(U,runs)=>{const out=[],wireNear=(px,py)=>runs.some(r=>r.pts.some(q=>(q[0]-px)**2+(q[1]-py)**2<=9));
   for(let i=0;i<U.length;i++)for(let j=i+1;j<U.length;j++){const a=U[i],b=U[j],d=Math.hypot(b.x-a.x,b.y-a.y);if(d<12||d>85)continue;const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d;
     if(U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return t>3&&t<d-3&&Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<2.5}))continue;
-    const row=U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<1.6&&t>-95&&t<d+95});
-    const sq=a.dir&&b.dir&&Math.abs(a.dir[0]*ux+a.dir[1]*uy)>.85&&Math.abs(b.dir[0]*ux+b.dir[1]*uy)>.85;
+    const row=Math.abs(a.top-b.top)<=5&&U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<1.6&&t>-95&&t<d+95&&Math.abs(c.top-a.top)<=5});
+    const sq=d<=60&&Math.abs(a.top-b.top)<=3&&a.dir&&b.dir&&Math.abs(a.dir[0]*ux+a.dir[1]*uy)>.9&&Math.abs(b.dir[0]*ux+b.dir[1]*uy)>.9;
     let ok=0,nn=0;for(let t=.1;t<1;t+=.1){nn++;if(wireNear(a.x+t*d*ux,a.y+t*d*uy))ok++}
     if(!(row||sq||ok>=.5*nn))continue;
     const L=[];(a.lv||[]).forEach(v=>{const u=(b.lv||[]).filter(w=>Math.abs(w-v)<=1.3).sort((p,q)=>Math.abs(p-v)-Math.abs(q-v))[0];if(u!=null&&!L.some(o=>o[1]===u))L.push([v,u])});
@@ -113,10 +113,10 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     let ax=(Xc+.5)/2-R,ay=(Y+.5)/2-R,c=col(ax,ay);if(c.o<5)continue;ax=c.sx/c.m;ay=c.sy/c.m;c=col(ax,ay);if(c.o<6)continue;
     if(onBldg(ax,ay))continue;c.hs.sort((p,q)=>p-q);let top=c.hs[0];for(const v of c.hs){if(v-top<=4)top=v;else break}if(top<6||top>27)continue;
     const lim=Math.min(top,9);let ring=0,low=0;around(ax,ay,2,(i,d)=>{const hh=h[i];if(hh<2||hh>lim)return;if(d>=.81)ring++;else if(d<=.16)low++});
-    if(ring>Math.max(10,2.5*low))continue;
+    const wk=ring>Math.max(10,2.5*low)?1:0; // crowded shaft (a tree beside it): kept only if it later proves to stand in a row of poles
     // nothing roof-like at its top: a wall or balcony stack ends in a slab of returns, a pole ends in air (arms and wires are few)
-    let cap=0;around(ax,ay,3,(i,d)=>{if(d>.25&&h[i]>=top-1.5)cap++});if(cap>=40)continue;cand.push({x:ax,y:ay,top,inner:c.m,ring})}
-  cand.sort((p,q)=>q.inner-p.inner);const poles=[],cand2=[];
+    let cap=0;around(ax,ay,3,(i,d)=>{if(d>.25&&h[i]>=top-1.5)cap++});if(cap>=40)continue;cand.push({x:ax,y:ay,top,inner:c.m,ring,wk})}
+  cand.sort((p,q)=>p.wk-q.wk||q.inner-p.inner);const poles=[],cand2=[];
   for(const p of cand)if(!poles.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<2.25))poles.push(p);
   poles.forEach(p=>{p.g=gAt(p.x,p.y)});
 
@@ -189,16 +189,23 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
       const th=.5*Math.atan2(2*sxy,sxx-syy),ux=Math.cos(th),uy=Math.sin(th);let lo=0,hi=0,across=0,along=0;pts.forEach(i=>{const t=(x[i]-p.x)*ux+(y[i]-p.y)*uy,w=(x[i]-p.x)*uy-(y[i]-p.y)*ux;if(t<lo)lo=t;if(t>hi)hi=t;along+=t*t;across+=w*w});
       if(lo<-.45&&hi>.45&&across<.2*along){p.arm=1;p.dir=[-uy,ux];break}} // wires run square to the crossarm
     p.lv=lv.map(q=>q[0]);if(!p.lv.some(v=>p.top-v<1.2))p.lv.push(p.top);p.lv.sort((a,b)=>b-a);
-    p.util=p.att.length>0||p.arm===1});
+    p.util=!p.wk&&(p.att.length>0||p.arm===1)});
+  // poles stand in rows: a shaft on the line through two measured utility poles (within 4 ft of it, of about the same height,
+  // between them or up to 200 ft beyond) is the next pole in that row, even when trees crowd it or hide its crossarm.
+  for(let pass=0;pass<2;pass++){const U=poles.filter(p=>p.util);
+    poles.forEach(c=>{if(c.util)return;for(let i=0;i<U.length&&!c.util;i++)for(let j=i+1;j<U.length;j++){const a=U[i],b=U[j],d=Math.hypot(b.x-a.x,b.y-a.y);if(d<15||d>130)continue;
+        const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d,t=(c.x-a.x)*ux+(c.y-a.y)*uy;if(t<-60||t>d+60||Math.abs(t)<8||Math.abs(t-d)<8)continue;
+        if(Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)>1.2||Math.abs(c.top-(a.top+b.top)/2)>3)continue;c.util=true;c.row=1;if(!c.dir)c.dir=[ux,uy];break}})}
+  for(let i=poles.length-1;i>=0;i--)if(poles[i].wk&&!poles[i].util)poles.splice(i,1);
   const pin=raw.pin||[0,0],ox=-pin[0],oy=-pin[1],g0=gAt(pin[0],pin[1]),r1=v=>Math.round(v*10)/10;
   // where the survey could not see the ground well (under roofs and heavy canopy), on a 4 m grid, packed as bits
   const NB=Math.ceil(W/4),bits=new Uint8Array(Math.ceil(NB*NB/8));
   for(let by=0;by<NB;by++)for(let bx=0;bx<NB;bx++){let t=0,b=0;for(let Y=by*4;Y<Math.min(W,by*4+4);Y++)for(let Xc=bx*4;Xc<Math.min(W,bx*4+4);Xc++){t++;if(bm[Y*W+Xc]||gn[Y*W+Xc]===0)b++}if(b>=.5*t){const k=by*NB+bx;bits[k>>3]|=1<<(k&7)}}
   return {R,ox:r1(ox),oy:r1(oy),src:raw.src,n:raw.n,den:Math.round(raw.n/(4*R*R)),nb:NB,blind:btoa(String.fromCharCode(...bits)),g0:r1(g0),
-    poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,arm:p.arm?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
+    poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,arm:p.arm?1:0,row:p.row?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar9-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
+X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar10-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat+A.cy/111320,+lon+A.cx/111320/Math.cos(lat*RAD),A.R,p=>{X.pct=p;emit()});raw.pin=[-A.cx,-A.cy];X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
