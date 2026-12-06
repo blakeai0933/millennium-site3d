@@ -96,7 +96,7 @@ function fuse(res){if((res.den||0)<8){S.lidar=null;S.lidarNote=`the public LiDAR
   U.filter(q=>!used.has(q)).forEach(q=>P.pw.p.push([q.x,q.y,'p','',0,0,'','','L',{src:['L'],top:q.top,lv:q.lv,gz:q.g,dir:q.dir}]));
   P.pw.l=P.pw.l.filter(l=>l[2]!=='L');
   const LP=P.pw.p.filter(o=>o[9].src.includes('L')).map(o=>({x:o[0],y:o[1],top:o[9].top,g:o[9].gz||0,lv:o[9].lv||[],dir:o[9].dir})),SP=SVLIDAR.spans(LP,res.wires);
-  [...res.wires,...SP].forEach(w=>P.pw.l.push([w.pts.map(q=>[q[0],q[1]]),0,'L',0,{h:w.h,z:w.pts.map(q=>q[2]),est:w.est?1:0,main:w.est?w.main:1,low:w.low||w.h}]));
+  [...res.wires,...SP].forEach(w=>P.pw.l.push([w.pts.map(q=>[q[0],q[1]]),0,'L',0,{h:w.h,z:w.pts.map(q=>q[2]),est:w.est?1:0,main:w.est?w.main:1,low:w.low||w.h,loose:!w.est&&w.a===0?1:0}]));
   S.lidar={R:res.R,from:res.src.from,to:res.src.to,poles:U.length,wires:res.wires.length,spans:SP.filter(w=>w.main).length,drop}}
 // the lot: the county parcel at (or nearest) the pin. The survey reaches 500 ft beyond its outermost points.
 async function lot(){try{const u=`https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0/query?geometry=${lon},${lat}&geometryType=esriGeometryPoint&inSR=4326&distance=35&units=esriSRUnit_Meter&spatialRel=esriSpatialRelIntersects&outFields=AIN,SitusAddress&returnGeometry=true&outSR=4326&f=json`;
@@ -130,8 +130,8 @@ S.load=()=>done||(done=(async()=>{const L=lidar();
 // what sits inside, or within its allowance of, the reach + 20 ft clearance
 S.summary=reach=>{const C=(reach+20)/FT;
   const all=P.pw.p.map((a,i)=>{const d=Math.hypot(a[0],a[1]);return {i,a,d,dft:Math.round(d*FT),inside:d<=C,edge:d>C&&d-a[9].al<=C}}),poles=all.filter(p=>!p.a[9].weak);
-  const lines=P.pw.l.filter(l=>l[2]!=='u'&&!(l[4]&&l[4].est&&!l[4].main)).map(l=>({q:l[2]==='q',L:l[2]==='L',est:!!(l[4]&&l[4].est),h:(l[4]||{}).low||(l[4]||{}).h,likely:!!l[3],kv:l[1]||0,near:ptsDist(0,0,l[0])})).filter(l=>l.near<=C);
-  return {C,weak:all.filter(p=>p.a[9].weak&&p.dft<=300),weakIn:all.filter(p=>p.a[9].weak&&p.inside),inW:lines.filter(l=>l.L),inP:poles.filter(p=>p.inside),edgeP:poles.filter(p=>p.edge),inL:lines.filter(l=>!l.q&&!l.L),inQ:lines.filter(l=>l.q),
+  const lines=P.pw.l.filter(l=>l[2]!=='u'&&!(l[4]&&l[4].est&&!l[4].main)).map(l=>({q:l[2]==='q',L:l[2]==='L',est:!!(l[4]&&l[4].est),h:(l[4]||{}).low||(l[4]||{}).h,likely:!!l[3],kv:l[1]||0,loose:!!(l[4]&&l[4].loose),near:ptsDist(0,0,l[0])})).filter(l=>l.near<=C);
+  return {C,weak:all.filter(p=>p.a[9].weak&&p.dft<=300),weakIn:all.filter(p=>p.a[9].weak&&p.inside),inW:lines.filter(l=>l.L&&!l.loose),inX:lines.filter(l=>l.L&&l.loose),inP:poles.filter(p=>p.inside),edgeP:poles.filter(p=>p.edge),inL:lines.filter(l=>!l.q&&!l.L),inQ:lines.filter(l=>l.q),
     inS:S.spans.filter(s=>segDist(0,0,s[0][0],s[0][1],s[1][0],s[1][1])<=C),
     review:poles.filter(p=>p.dft<=300||p.edge).sort((a,b)=>a.d-b.d)}};
 S.ll=a=>toLL(a[0],a[1]);

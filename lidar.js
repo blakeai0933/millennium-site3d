@@ -233,11 +233,15 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   // where the survey could not see the ground well (under roofs and heavy canopy), on a 4 m grid, packed as bits
   const NB=Math.ceil(W/4),bits=new Uint8Array(Math.ceil(NB*NB/8));
   for(let by=0;by<NB;by++)for(let bx=0;bx<NB;bx++){let t=0,b=0;for(let Y=by*4;Y<Math.min(W,by*4+4);Y++)for(let Xc=bx*4;Xc<Math.min(W,bx*4+4);Xc++){t++;if(bm[Y*W+Xc]||gn[Y*W+Xc]===0)b++}if(b>=.5*t){const k=by*NB+bx;bits[k>>3]|=1<<(k&7)}}
+  // a wire hangs from poles: a run with no measured utility pole on its line (within 4 m of it, up to 15 m past either end)
+  // may be a real line whose poles hide under trees, or a canopy, sign or wall edge. It is reported, but as "check", not as a span.
+  const anch=r=>{const a=r.pts[0],b=r.pts[r.pts.length-1],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L;
+    return poles.some(p=>{if(!p.util)return false;const t=(p.x-a[0])*ux+(p.y-a[1])*uy;return t>=-15&&t<=L+15&&Math.abs((p.x-a[0])*uy-(p.y-a[1])*ux)<=4})};
   return {R,ox:r1(ox),oy:r1(oy),src:raw.src,n:raw.n,den:Math.round(raw.n/(4*R*R)),nb:NB,blind:btoa(String.fromCharCode(...bits)),g0:r1(g0),
     poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,arm:p.arm?1:0,row:p.row?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
-    wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
+    wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),a:anch(w)?1:0,pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar17-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
+X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar18-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat+A.cy/111320,+lon+A.cx/111320/Math.cos(lat*RAD),A.R,p=>{X.pct=p;emit()});raw.pin=[-A.cx,-A.cy];X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
