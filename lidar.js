@@ -116,6 +116,16 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     const wk=ring>Math.max(10,2.5*low)?1:0; // crowded shaft (a tree beside it): kept only if it later proves to stand in a row of poles
     // nothing roof-like at its top: a wall or balcony stack ends in a slab of returns, a pole ends in air (arms and wires are few)
     let cap=0;around(ax,ay,3,(i,d)=>{if(d>.25&&h[i]>=top-1.5)cap++});if(cap>=40)continue;cand.push({x:ax,y:ay,top,inner:c.m,ring,wk})}
+  // upper shafts: on a busy street the lower pole is often hidden (awnings, trucks, signs) and only the top third is surveyed.
+  // Returns within 0.5 m of an axis at 4 or more different metres between 7 and 21 m, with nearly everything near it inside
+  // crossarm reach (a tree spreads wider) and no slab at its top. Weak on its own: kept only if it stands in a row of measured poles.
+  {const colU=(px,py)=>{const bins=new Uint8Array(22),hs=[];let sx=0,sy=0;around(px,py,.5,i=>{const hh=h[i];if(hh<7||hh>27)return;hs.push(hh);if(hh<21)bins[Math.floor(hh)]=1;sx+=x[i];sy+=y[i]});
+      let o=0;for(let b=7;b<21;b++)o+=bins[b];return {o,m:hs.length,sx,sy,hs}};
+    for(let Y=1;Y<W2-1;Y++)for(let Xc=1;Xc<W2-1;Xc++){const k=Y*W2+Xc;if(cnt[k+1]===cnt[k])continue;
+      let ax=(Xc+.5)/2-R,ay=(Y+.5)/2-R,c=colU(ax,ay);if(c.o<4)continue;ax=c.sx/c.m;ay=c.sy/c.m;c=colU(ax,ay);if(c.o<4||onBldg(ax,ay))continue;
+      c.hs.sort((p,q)=>p-q);let top=c.hs[0];for(const v of c.hs){if(v-top<=4)top=v;else break}if(top<9)continue;
+      const lo=Math.max(6,top-9);let n16=0,n3=0,cap=0;around(ax,ay,3,(i,d)=>{const hh=h[i];if(hh<lo||hh>top+1)return;n3++;if(d<=2.56)n16++;if(d>.25&&hh>=top-1.5)cap++});
+      if(n16<12||n3>1.35*n16||cap>=40)continue;cand.push({x:ax,y:ay,top,inner:c.m,ring:0,wk:1,up:1})}}
   cand.sort((p,q)=>p.wk-q.wk||q.inner-p.inner);const poles=[],cand2=[];
   for(const p of cand)if(!poles.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<2.25))poles.push(p);
   poles.forEach(p=>{p.g=gAt(p.x,p.y)});
@@ -209,10 +219,10 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     p.util=!p.wk&&(p.att.length>0||p.arm===1)});
   // poles stand in rows: a shaft on the line through two measured utility poles (within 4 ft of it, of about the same height,
   // between them or up to 200 ft beyond) is the next pole in that row, even when trees crowd it or hide its crossarm.
-  for(let pass=0;pass<2;pass++){const U=poles.filter(p=>p.util);
+  for(let pass=0;pass<3;pass++){const U=poles.filter(p=>p.util);
     poles.forEach(c=>{if(c.util)return;for(let i=0;i<U.length&&!c.util;i++)for(let j=i+1;j<U.length;j++){const a=U[i],b=U[j],d=Math.hypot(b.x-a.x,b.y-a.y);if(d<15||d>130)continue;
         const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d,t=(c.x-a.x)*ux+(c.y-a.y)*uy;if(t<-60||t>d+60||Math.abs(t)<8||Math.abs(t-d)<8)continue;
-        if(Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)>1.2||Math.abs(c.top-(a.top+b.top)/2)>3)continue;c.util=true;c.row=1;if(!c.dir)c.dir=[ux,uy];break}})}
+        if(Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)>(t>0&&t<d?1.6:1.2)||Math.abs(c.top-(a.top+b.top)/2)>3)continue;c.util=true;c.row=1;if(!c.dir)c.dir=[ux,uy];break}})}
   for(let i=poles.length-1;i>=0;i--)if(poles[i].wk&&!poles[i].util)poles.splice(i,1);
   const pin=raw.pin||[0,0],ox=-pin[0],oy=-pin[1],g0=gAt(pin[0],pin[1]),r1=v=>Math.round(v*10)/10;
   // where the survey could not see the ground well (under roofs and heavy canopy), on a 4 m grid, packed as bits
@@ -222,7 +232,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,arm:p.arm?1:0,row:p.row?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar11-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
+X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar12-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat+A.cy/111320,+lon+A.cx/111320/Math.cos(lat*RAD),A.R,p=>{X.pct=p;emit()});raw.pin=[-A.cx,-A.cy];X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
