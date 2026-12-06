@@ -94,6 +94,13 @@ function summary(C,D,reach){const R=reach+20;
   const big=lines.filter(o=>o.l.k==='drain'&&o.n.big>=48&&o.d<=300);
   const inside=D.pts.filter(p=>dist(C,p.ll)<=R).length+lines.filter(o=>o.d<=R).length;
   return {photo,lines,pts,big,inside,R}}
+// compact underground-utility summary for one location (Bid Pipeline Map precompute)
+X.scan=async(lat,lon,reach=150)=>{const C={lat,lon},D=await load(C),s=summary(C,D,reach),r={};
+  const near=k=>{const o=s.lines.find(x=>x.l.k===k);return o?[Math.round(o.d),o.n.sz||'',o.n.mat||'',o.l.a._who||'']:null};
+  r.sd=near('drain');r.sew=near('sew');r.wat=near('water');
+  if(s.big.length){const o=s.big[0];r.big=[Math.round(o.d),o.n.sz||'',o.n.mat||'',o.n.dwg||'']}
+  const cnt={};D.pts.forEach(p=>{cnt[p.k]=(cnt[p.k]||0)+1});r.n=cnt;r.in=s.inside;r.src=Object.values(D.src).filter(v=>typeof v==='string');
+  if(D.notes.length)r.err=D.notes.join(' · ').slice(0,200);return r};
 const KN={drain:'Storm drain',lat:'Storm drain lateral',sew:'Sewer main',water:'Water main',cb:'Storm drain structure / catch basin',mh:'Storm drain manhole',smh:'Sewer manhole',hyd:'Fire hydrant'};
 X.section=C=>{const side=$('side');if(!side)return;let el=$('utSec');if(!el){el=document.createElement('div');el.id='utSec';const civ=$('cvSec'),notes=side.querySelectorAll(':scope > .note'),last=notes[notes.length-1];side.insertBefore(el,civ||last||null)}
   if(!S.data){el.innerHTML='<h4>Underground utilities</h4><div class="dim" style="font-size:12px">Checking street photos and public utility maps…</div>';

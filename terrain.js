@@ -182,8 +182,9 @@ async function soil(lon,lat){const q=`SELECT mu.muname, ma.brockdepmin, ma.wtdep
   FROM mapunit mu JOIN muaggatt ma ON ma.mukey=mu.mukey WHERE mu.mukey IN (SELECT * FROM SDA_Get_Mukey_from_intersection_with_WktWgs84('POINT(${(+lon).toFixed(6)} ${(+lat).toFixed(6)})'))`;
   const r=await fetch(SDA,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({query:q,format:'JSON+COLUMNNAME'})});if(!r.ok)throw new Error('soil survey answered '+r.status);
   const j=await r.json(),t=(j&&j.Table)||[];if(t.length<2)return null;const o={};t[0].forEach((k,i)=>o[k]=t[1][i]);return o}
-function conditions(C){if(T.conds)return T.conds;const {lon,lat}=C;
-  return T.conds=Promise.all([
+function conditions(C){if(T.conds)return T.conds;return T.conds=condFetch(C.lon,C.lat)}
+function condFetch(lon,lat){
+  return Promise.all([
     settle(ARC(FEMA+'28',lon,lat,'FLD_ZONE,ZONE_SUBTY,SFHA_TF,STATIC_BFE')),settle(ARC(FEMA+'3',lon,lat,'FIRM_PAN,EFF_DATE')),
     settle(ARC(CGS+'CGS_Liquefaction_Zones/FeatureServer/0',lon,lat)),settle(ARC(CGS+'CGS_Landslide_Zones/FeatureServer/0',lon,lat)),
     settle(ARC(CGS+'CGS_Alquist_Priolo_Fault_Zones/FeatureServer/0',lon,lat)),settle(ARC(CGS+'CGS_SHZ_Unevaluated_Areas/FeatureServer/0',lon,lat)),
@@ -272,6 +273,16 @@ async function load(C){if(T.dem||T.busy)return;T.busy=true;
   finally{T.busy=false}
   if(C.tab==='terrain')panel(C);upgrade(C)}
 
+// compact site check for one location, used to precompute the Bid Pipeline Map's "Site conditions" section
+X.sitecheck=async(lat,lon,reach=150)=>{const [c,d]=await Promise.all([condFetch(lon,lat),demTiles(lat,lon).catch(()=>null)]);
+  const r={la:+lat.toFixed(6),lo:+lon.toFixed(6)};
+  if(d){const s=stats(d,{lat,lon},reach);r.g=Math.round((s.mx-s.mn)*10)/10;r.s15=Math.round(s.pct[3]+s.pct[4]);r.s25=Math.round(s.pct[4]);r.z=Math.round(s.pin)}
+  if(c.li.ok){const fl=c.li.v.filter(a=>a.collect_end).sort((a,b)=>b.collect_end-a.collect_end);if(fl.length)r.lid=new Date(fl[0].collect_end).toISOString().slice(0,10)}
+  if(c.fz.ok){const z=c.fz.v[0];if(z){r.fz=String(z.FLD_ZONE||'');r.fs=String(z.ZONE_SUBTY||'').toLowerCase().slice(0,60);r.sf=z.SFHA_TF==='T'?1:0}else r.fz=''}
+  const zf=x=>x.ok?(x.v.length?1:0):null;r.lq=zf(c.liq);r.ls=zf(c.ls);r.ap=zf(c.ap);r.ue=c.unev.ok&&c.unev.v.length?1:0;
+  if(c.so.ok&&c.so.v){const s=c.so.v,[comp,,lep]=String(s.dom||'').split('|'),L_=parseFloat(lep),ft=cm=>cm==null||cm===''?null:Math.round(+cm/30.48*10)/10;
+    r.mu=String(s.muname||'').slice(0,60);r.sw=isNaN(L_)?null:L_<3?'L':L_<6?'M':L_<9?'H':'VH';r.wt=ft(s.wtdepannmin);r.br=ft(s.brockdepmin)}
+  return r};
 X.ground=(lon,lat)=>T.dem?sample(T.dem,...ll2p(T.dem,lon,lat)):NaN;
 X.layers=(t,C)=>{vis(t==='terrain');try{window.SVC&&SVC.layers(t==='terrain',C)}catch(e){}try{window.SVU&&SVU.layers(t==='terrain',C)}catch(e){}if(t!=='terrain'){const k=$('keyT');if(k)k.remove();if(C&&C.map)C.map.getCanvasContainer().style.cursor=''}};
 X.tab=C=>{if(window.SVC&&!T.cvInit)T.cvInit=SVC.init(C.P).then(()=>{if(C.tab==='terrain'){panel(C);SVC.redraw(C)}});
