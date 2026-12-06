@@ -225,7 +225,8 @@ function condRows(c,st){const rows=[],asks=[];
     const wt=ftOf(s.wtdepannmin),br=ftOf(s.brockdepmin);
     rows.push(['Water table',wt==null?'Not within the soil survey depth (about 6½ ft)':`${tag(wt<5?'Shallow':'Check',wt<5?'red':'amb')}As shallow as ${wt} ft in some months`,'']);
     rows.push(['Bedrock',br==null?'Not within the soil survey depth (about 6½ ft)':`${tag('Shallow','amb')}As shallow as ${br} ft`,'']);
-    if(sw&&sw[1])asks.push('Expansive soil: usually means thicker slabs, a post-tensioned slab on grade or deeper footings per the geotech. Check the slab design and the PT scope.');
+    if(sw&&sw[1]==='red')asks.push('Expansive soil: usually means thicker slabs, a post-tensioned slab on grade or deeper footings per the geotech. Check the slab design and the PT scope.');
+    else if(sw&&sw[1])asks.push('Some expansive soil: check the geotech\'s slab recommendations (thickness, PT slab on grade, moisture conditioning) against the structural set.');
     if(wt!=null&&wt<10)asks.push('Shallow water: possible dewatering and waterproofing coordination at deep footings, elevator pits and basements.');
     if(br!=null)asks.push('Shallow rock: footing and caisson excavation may be slow; check who carries the rock clause.')}
   else rows.push(['Soil (NRCS)',c.so.ok?'No soil survey data at the pin':`<span class="dim">Could not be checked (${esc(c.so.e)})</span>`,'']);
