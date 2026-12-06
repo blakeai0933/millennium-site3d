@@ -60,7 +60,7 @@ async function load(C){const {lat,lon}=C,d=0.0028,k=Math.cos(lat*RAD),dx=d/k,box
         Object.entries(f.attributes||{}).forEach(([n,v])=>{const s=String(v==null?'':v).trim();if(s&&!/^(null|not coded|unknown|0)$/i.test(s))a[n]=s});
         a._who='LA County';
         if(g.paths)g.paths.forEach(p=>{if(p.length>1)out.lines.push({k,pts:p.map(q=>[+q[0],+q[1]]),a,src:'laco'})});
-        else if(isFinite(g.x)&&isFinite(g.y))out.pts.push({k,ll:[+g.x,+g.y],src:'laco',a})});if(out.lines.length+out.pts.filter(q=>q.src==='laco').length)out.src.laco='LA County'})().catch(e=>out.notes.push('LA County storm drain / sewer: '+(e.message||e))));
+        else if(isFinite(g.x)&&isFinite(g.y))out.pts.push({k,ll:[+g.x,+g.y],src:'laco',a})});if(out.lines.some(q=>q.src==='laco')||out.pts.some(q=>q.src==='laco'))out.src.laco='LA County'})().catch(e=>out.notes.push('LA County storm drain / sewer: '+(e.message||e))));
   REG.filter(r=>lat>r.box[0]&&lat<r.box[2]&&lon>r.box[1]&&lon<r.box[3]).forEach(r=>r.layers.forEach(([url,k,who])=>jobs.push((async()=>{
       const u=`${url}/query?geometry=${box.join(',')}&geometryType=esriGeometryEnvelope&inSR=4326&outSR=4326&spatialRel=esriSpatialRelIntersects&outFields=*&returnGeometry=true&resultRecordCount=1000&f=json`;
       const res=await fetch(u);if(!res.ok)throw new Error(res.status);const j=await res.json();if(j.error)throw new Error(j.error.message||'error');
