@@ -24,6 +24,12 @@ Terrain and site conditions (`terrain.js`), all free and without keys, a screen 
 - **LiDAR age**: the USGS 3DEP index (layer 8, Lidar Point Cloud) lists the flights that cover the pin; the newest flight date is shown, because grading since then is not in the ground model.
 - **Site conditions at the pin**: FEMA National Flood Hazard Layer (zone and FIRM panel date), California Geological Survey liquefaction, landslide and Alquist-Priolo fault zones (and areas the state has not evaluated), and the NRCS soil survey through Soil Data Access (map unit, shrink-swell from linear extensibility, water table and bedrock depth). The panel turns what it finds into questions for the bid review (retaining walls, deep foundations, expansive-soil slabs, dewatering).
 
+Civil model (`civil.js`), on the Terrain tab:
+
+- A civil model is a small JSON file (`"v":1`) Claude writes after reading a bid's civil set and saves in the bid folder (`Z:\ESTIMATING\<state>\<bid>\Civil Model\`). It holds georeferenced `parcels`, spot `grades` (z in ft NAVD 88, kind FS/TC/TG/FG/TW/BW/FF), `pads`, `walls` (top/bottom), `stairs`, storm drain `structures` (grate, invert) and `utilities` (kind SD/TD/SS/W/FW/G/E/T/OH, proposed or existing, size, inverts), site `logistics` (gates, guard shacks, alleys, building heights, EV spaces), `findings` and its `sources` and georeference notes. Coordinates are [lon, lat].
+- It reaches the page only from the person's computer (Open civil model) or inside the link's `#` part as `cv` (deflate-raw, base64url). No bid data is stored in this repo or on the site.
+- The page compares every plan grade with the ground model (plan minus ground: green within half a foot, amber fill, blue cut), gives wall lengths and heights and structure depths (from the grate, else the nearest plan grade within 20 ft), and lists the logistics points.
+
 Pole and line cross-check (`poles.js`), for the crane safety review on the Satellite and Truck route tabs:
 
 - The Bid Pipeline Map sends the poles and lines it knows (OpenStreetMap, the OCFA pole list, SCE circuits, its own copy of Mapillary poles). The viewer folds together the same pole reported by two sources (within 8 m) and asks Mapillary live for the utility poles its computer vision has spotted in street photos within about 1,000 ft (`map_features`, needs `MAPILLARY_TOKEN`). A spotted pole either confirms a mapped one or is added as a pole no map has.
