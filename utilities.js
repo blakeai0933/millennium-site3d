@@ -101,10 +101,10 @@ X.section=C=>{const side=$('side');if(!side)return;let el=$('utSec');if(!el){el=
   const D=S.data,reach=+(C.LS.get('reach')||C.P.r||150),s=summary(C,D,reach),fmt=d=>`${Math.round(d)} ft`,rows=[];
   // nearest mapped line of each kind, with what the agency records about it
   ['drain','lat','sew','water'].forEach(k=>{const o=s.lines.find(x=>x.l.k===k);if(!o)return;const n=o.n,cnt=new Set(s.lines.filter(x=>x.l.k===k&&x.d<=1000).map(x=>x.l)).size;
-    rows.push([`${KN[k]} (${o.l.a._who||''})`,[n.name,n.sz,n.mat,n.yr&&'built '+n.yr].filter(Boolean).map(esc).join(' · ')||'no details on record',`nearest ${fmt(o.d)} ${dir(C,o.at)}${cnt>1?` · ${cnt} segments mapped`:''}`])});
+    rows.push([`${KN[k]} (${o.l.a._who||''})`,[n.name,n.sz,n.mat,n.yr&&'built '+n.yr].filter(Boolean).map(esc).join(' · ')||'no details on record',`nearest ${fmt(o.d)} ${dir(C,o.at)} of the pin${cnt>1?` · ${cnt} segments within 1,000 ft`:''}`])});
   ['cb','mh','smh','hyd'].forEach(k=>{const a=s.pts.filter(x=>x.p.k===k);if(!a.length)return;const dep=a.filter(x=>x.n.depth).slice(0,3).map(x=>x.n.depth.toFixed(1)+' ft');
-    rows.push([`${KN[k]} (${a[0].p.a._who||''})`,`${a.length} within 1,000 ft${dep.length?` · depths ${dep.join(', ')} (nearest)`:''}`,`nearest ${fmt(a[0].d)} ${dir(C,a[0].p.ll)}`])});
-  s.photo.forEach(o=>rows.push([`${o.name} (street photos)`,`${o.n} spotted · means ${o.means}`,`nearest ${fmt(o.near.d)} ${dir(C,o.near.q.ll)}`]));
+    rows.push([`${KN[k]} (${a[0].p.a._who||''})`,`${a.length} within 1,000 ft${dep.length?` · depths ${dep.join(', ')} (nearest)`:''}`,`nearest ${fmt(a[0].d)} ${dir(C,a[0].p.ll)} of the pin`])});
+  s.photo.forEach(o=>rows.push([`${o.name} (street photos)`,`${o.n} spotted · means ${o.means}`,`nearest ${fmt(o.near.d)} ${dir(C,o.near.q.ll)} of the pin`]));
   const asks=[];
   if(s.big.length){const o=s.big[0];asks.push(`Large storm drain (${[o.n.sz,o.n.mat].filter(Boolean).join(' ')}) ${Math.round(o.d)} ft from the pin. Check for an easement, footing setbacks or deepened footings near it, and shoring next to it.${o.n.dwg?' Drawing '+o.n.dwg+'.':''}`)}
   if(s.inside)asks.push(`${s.inside} mapped or photographed utility feature${s.inside>1?'s':''} inside the ${reach} ft reach + 20 ft ring: keep crane outriggers and pump-truck pads off manholes, vaults and catch basins.`);
@@ -113,7 +113,7 @@ X.section=C=>{const side=$('side');if(!side)return;let el=$('utSec');if(!el){el=
   const srcs=Object.values(D.src).filter(v=>typeof v==='string');
   el.innerHTML=`<h4>Underground utilities</h4>
     <div class="dim" style="font-size:12px">From public maps and street photos, no civil set needed.${srcs.length?` Public pipe maps found here: ${esc(srcs.join(', '))}.`:' No public pipe map covers this spot, so this is street photos only.'}</div>
-    ${rows.length?`<div class="kv" style="grid-template-columns:auto minmax(0,1fr);gap:6px 10px;margin-top:6px">${rows.map(([k,v,d])=>`<span class="dim">${esc(k)}</span><div>${v}<div class="dim" style="font-size:11px">${esc(d)} from the pin</div></div>`).join('')}</div>`:'<div style="margin-top:6px">Nothing found within 1,000 ft. That can mean no street-photo coverage here, not no utilities.</div>'}
+    ${rows.length?`<div class="kv" style="grid-template-columns:auto minmax(0,1fr);gap:6px 10px;margin-top:6px">${rows.map(([k,v,d])=>`<span class="dim">${esc(k)}</span><div>${v}<div class="dim" style="font-size:11px">${esc(d)}</div></div>`).join('')}</div>`:'<div style="margin-top:6px">Nothing found within 1,000 ft. That can mean no street-photo coverage here, not no utilities.</div>'}
     <label class="ck" style="margin-top:6px"><input type="checkbox" id="utOn" ${S.on?'checked':''}> Show on the map</label>
     <div class="dim" style="font-size:11px;margin-top:4px">Map: blue lines storm drains (thick = 48" and up), light blue laterals, dark blue water mains, brown dashed sewers; dots red hydrant, gray manhole, blue catch basin / valve, brown sewer manhole, orange pull box. White ring = from street photos.</div>
     ${asks.length?`<ul style="margin:6px 0 0;padding-left:18px;font-size:12px">${asks.map(a=>`<li style="margin:4px 0">${esc(a)}</li>`).join('')}</ul>`:''}
