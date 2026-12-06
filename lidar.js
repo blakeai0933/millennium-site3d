@@ -66,6 +66,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   // roofs and dense canopy: cells full of raised returns with no ground seen beneath, grown by 2 m so walls and eaves are covered
   const ec=new Uint16Array(W*W);for(let i=0;i<n;i++)if(c[i]!==2&&h[i]>=2.5)ec[ci(y[i])*W+ci(x[i])]++;
   let bm=new Uint8Array(W*W);for(let k=0;k<W*W;k++)bm[k]=gn[k]===0&&ec[k]>=5?1:0;
+  const roof=(X.opt&&X.opt.dil)?null:bm.slice();
   for(let pass=0;pass<2;pass++){const o=bm.slice();for(let Y=1;Y<W-1;Y++)for(let Xc=1;Xc<W-1;Xc++){const k=Y*W+Xc;if(bm[k]&&(bm[k-1]+bm[k+1]+bm[k-W]+bm[k+W]>=1)){o[k-1]=o[k+1]=o[k-W]=o[k+W]=o[k-W-1]=o[k-W+1]=o[k+W-1]=o[k+W+1]=1}}bm=o}
   const solid=(px,py)=>bm[ci(py)*W+ci(px)]===1;
   // above-ground returns bucketed on a 0.5 m grid
@@ -99,7 +100,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   // a wire return has clear air right beneath it and almost nothing level with it; a roof is a dense sheet, a tree has returns below
   for(const i of el){const hh=h[i];if(hh<4.6||hh>40)continue;let below=0,slab=0;
     around(x[i],y[i],1,(j,d)=>{const dh=hh-h[j];if(dh>=-.35&&dh<=.35)slab++;else if(dh>.6&&dh<=3.2)below++;else if(dh<-.6&&dh>=-3.2)below+=.5});
-    if(below>8||slab>20||bm[ci(y[i])*W+ci(x[i])])continue;
+    if(below>8||slab>20||(roof||bm)[ci(y[i])*W+ci(x[i])])continue;
     const k=c2(y[i])*W2+c2(x[i]),q=cell[k]||(cell[k]={x:0,y:0,m:0,ix:[]});q.x+=x[i];q.y+=y[i];q.m++;q.ix.push(i)}
   let Q=Object.values(cell);Q.forEach(q=>{q.x/=q.m;q.y/=q.m});
   const bk=q=>Math.floor((q.x+R)/8)+','+Math.floor((q.y+R)/8);
@@ -156,11 +157,11 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     p.lv=lv.sort((a,b)=>b[1]-a[1]).slice(0,5).map(a=>a[0]).sort((a,b)=>b-a);
     let bd=1e9;runs.forEach(r=>r.pts.forEach(q=>{const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;p.dir=[r.ux,r.uy]}}))});
   const g0=gAt(0,0),r1=v=>Math.round(v*10)/10;
-  return {R,src:raw.src,n:raw.n,g0:r1(g0),
+  return {R,src:raw.src,n:raw.n,den:Math.round(raw.n/(4*R*R)),g0:r1(g0),
     poles:poles.map(p=>({x:r1(p.x),y:r1(p.y),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]),r1(q[1]),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar3-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
+X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar4-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat,+lon,R,p=>{X.pct=p;emit()});X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
