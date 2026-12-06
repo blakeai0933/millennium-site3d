@@ -89,7 +89,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     if(inner<4||occ/nb<.6||Math.sqrt(rr/inner)>.3)continue;
     const ratio=(inner/.64)/(ann/6.5+.15);if(ratio<4)continue;
     cand.push({x:ax,y:ay,top,inner,ratio})}
-  cand.sort((a,b)=>b.inner-a.inner);const poles=[];
+  cand.sort((a,b)=>b.inner-a.inner);const poles=[],cand2=[];
   for(const p of cand)if(!poles.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<4))poles.push(p);
   poles.forEach(p=>{let t=p.top;around(p.x,p.y,.6,i=>{if(h[i]>t&&h[i]-p.top<=2.5)t=h[i]});p.top=t;p.g=gAt(p.x,p.y)});
 
@@ -99,12 +99,15 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     const k=c2(y[i])*W2+c2(x[i]);let hiN=0;for(let j=cnt[k];j<cnt[k+1];j++)if(h[ord[j]]>=2.5)hiN++;if(hiN>7)continue;
     const q=cell[k]||(cell[k]={x:0,y:0,m:0,ix:[]});q.x+=x[i];q.y+=y[i];q.m++;q.ix.push(i)}
   let Q=Object.values(cell);Q.forEach(q=>{q.x/=q.m;q.y/=q.m});
+  const bk=q=>Math.floor((q.x+R)/8)+','+Math.floor((q.y+R)/8);
   const runs=[];let seed=12345;const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
-  for(let guard=0;guard<80&&Q.length>12;guard++){let best=null;
-    for(let it=0;it<700;it++){const a=Q[Math.floor(rnd()*Q.length)],b=Q[Math.floor(rnd()*Q.length)],L=Math.hypot(b.x-a.x,b.y-a.y);if(L<6||L>80)continue;
+  for(let guard=0;guard<160&&Q.length>12;guard++){let best=null;
+    const B={};Q.forEach(q=>(B[bk(q)]=B[bk(q)]||[]).push(q));
+    for(let it=0;it<900;it++){const a=Q[Math.floor(rnd()*Q.length)],bx=Math.floor((a.x+R)/8)+Math.floor(rnd()*5)-2,by=Math.floor((a.y+R)/8)+Math.floor(rnd()*5)-2,nb=B[bx+','+by];if(!nb)continue;
+      const b=nb[Math.floor(rnd()*nb.length)],L=Math.hypot(b.x-a.x,b.y-a.y);if(L<5)continue;
       const ux=(b.x-a.x)/L,uy=(b.y-a.y)/L,ts=[];for(const q of Q){const dx=q.x-a.x,dy=q.y-a.y;if(Math.abs(dx*uy-dy*ux)<=.5)ts.push(dx*ux+dy*uy)}
       if(ts.length<12)continue;ts.sort((p,q)=>p-q);let s=0,bs=0,bl=0,be=0;
-      for(let i=1;i<=ts.length;i++){if(i===ts.length||ts[i]-ts[i-1]>5){const len=ts[i-1]-ts[s],m=i-s;if(len>=8&&m/len>=.5&&m>bl){bl=m;bs=ts[s];be=ts[i-1]}s=i}}
+      for(let i=1;i<=ts.length;i++){if(i===ts.length||ts[i]-ts[i-1]>8){const len=ts[i-1]-ts[s],m=i-s;if(len>=10&&m/len>=.4&&m>bl){bl=m;bs=ts[s];be=ts[i-1]}s=i}}
       if(bl&&(!best||bl>best.m))best={m:bl,ax:a.x,ay:a.y,ux,uy,t0:bs,t1:be}}
     if(!best||best.m<12)break;
     // refit the line through its cells, then read the returns along it
@@ -116,11 +119,11 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     Q=rest;
     // heights along the run: 3 m steps, group returns by height, then follow each height from step to step
     const nbin=Math.max(1,Math.ceil((best.t1-best.t0)/3)),bin=Array.from({length:nbin},()=>[]);
-    mine.forEach(q=>q.ix.forEach(i=>{const t=(x[i]-best.ax)*best.ux+(y[i]-best.ay)*best.uy,b=Math.min(nbin-1,Math.max(0,Math.floor((t-best.t0)/3)));bin[b].push([z[i],t,h[i],x[i],y[i]])}));
+    mine.forEach(q=>q.ix.forEach(i=>{const t=(x[i]-best.ax)*best.ux+(y[i]-best.ay)*best.uy,b=Math.min(nbin-1,Math.max(0,Math.floor((t-best.t0)/3)));bin[b].push([z[i],t,h[i],(x[i]-best.ax)*best.uy-(y[i]-best.ay)*best.ux])}));
     const tracks=[];
     bin.forEach((pts,b)=>{pts.sort((p,q)=>p[0]-q[0]);let s=0;for(let i=1;i<=pts.length;i++){if(i===pts.length||pts[i][0]-pts[i-1][0]>.45){const g=pts.slice(s,i);s=i;
-        const mid=g[g.length>>1],node={b,z:mid[0],t:g.reduce((a,p)=>a+p[1],0)/g.length,h:mid[2],x:g.reduce((a,p)=>a+p[3],0)/g.length,y:g.reduce((a,p)=>a+p[4],0)/g.length,m:g.length};
-        let tr=null,bd=.6;for(const T of tracks){const l=T[T.length-1];if(l.b===b||b-l.b>2)continue;const d=Math.abs(l.z-node.z);if(d<bd){bd=d;tr=T}}
+        const mid=g[g.length>>1],node={b,z:mid[0],t:g.reduce((a,p)=>a+p[1],0)/g.length,h:mid[2],o:g.reduce((a,p)=>a+p[3],0)/g.length,m:g.length};
+        let tr=null,bd=.6;for(const T of tracks){const l=T[T.length-1];if(l.b===b||b-l.b>3)continue;const d=Math.abs(l.z-node.z);if(d<bd){bd=d;tr=T}}
         if(tr)tr.push(node);else tracks.push([node])}}});
     // a real wire holds a smooth height along its length and accounts for most of the returns near the line; a tree does neither
     const smooth=T=>{const m=T.length,t0=T[0].t,A=[[0,0,0],[0,0,0],[0,0,0]],B=[0,0,0];T.forEach(p=>{const u=p.t-t0,v=[1,u,u*u];for(let i=0;i<3;i++){B[i]+=v[i]*p.z;for(let j=0;j<3;j++)A[i][j]+=v[i]*v[j]}});
@@ -128,11 +131,27 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
         for(let r=i+1;r<3;r++){const f=A[r][i]/A[i][i];B[r]-=f*B[i];for(let j=i;j<3;j++)A[r][j]-=f*A[i][j]}}
       const q=[0,0,0];for(let i=2;i>=0;i--){let v=B[i];for(let j=i+1;j<3;j++)v-=A[i][j]*q[j];q[i]=v/A[i][i]}
       let e=0;T.forEach(p=>{const u=p.t-t0;e+=(p.z-q[0]-q[1]*u-q[2]*u*u)**2});return Math.sqrt(e/m)<=.2};
-    const good=tracks.filter(T=>T.length>=3&&T[T.length-1].t-T[0].t>=7&&T.length>=.6*(T[T.length-1].b-T[0].b+1)&&smooth(T));
+    const good=tracks.filter(T=>T.length>=4&&T[T.length-1].t-T[0].t>=10&&T.length>=.6*(T[T.length-1].b-T[0].b+1)&&smooth(T));
     const tot=mine.reduce((a,q)=>a+q.m,0),used=good.reduce((a,T)=>a+T.reduce((s,p)=>s+p.m,0),0);
     if(used<.55*tot)continue;
     good.forEach(T=>{
-      const hs=T.map(p=>p.h).sort((a,b)=>a-b);runs.push({pts:T.map(p=>[p.x,p.y,p.z,p.h]),h:hs[hs.length>>1],hmin:hs[0],len:T[T.length-1].t-T[0].t})})}
+      const hs=T.map(p=>p.h).sort((a,b)=>a-b),os=T.map(p=>p.o).sort((a,b)=>a-b),o=os[os.length>>1];
+      runs.push({pts:T.map(p=>[best.ax+p.t*best.ux+o*best.uy,best.ay+p.t*best.uy-o*best.ux,p.z,p.h]),h:hs[hs.length>>1],hmin:hs[0],len:T[T.length-1].t-T[0].t,ax:best.ax,ay:best.ay,ux:best.ux,uy:best.uy})})}
+  // poles the wires hang from: under each wire, look for a vertical string of returns reaching up to it (trees often hide the lower shaft)
+  const seen=new Set();
+  runs.forEach(r=>{for(let j=0;j<r.pts.length;j++){const q=r.pts[j],p0=r.pts[Math.max(0,j-1)],p1=r.pts[Math.min(r.pts.length-1,j+1)],sl=Math.hypot(p1[0]-p0[0],p1[1]-p0[1])||1;
+    for(let s=-1.5;s<=1.5;s+=.5)for(let o=-1.5;o<=1.5;o+=.5){let ax=q[0]+s*(p1[0]-p0[0])/sl+o*r.uy,ay=q[1]+s*(p1[1]-p0[1])/sl-o*r.ux;const key=c2(ay)*W2+c2(ax);if(seen.has(key))continue;seen.add(key);
+      const wh=q[3],col=[];around(ax,ay,.5,i=>{if(h[i]<=wh+2.5)col.push(i)});if(col.length<5)continue;
+      let sx=0,sy=0;col.forEach(i=>{sx+=x[i];sy+=y[i]});ax=sx/col.length;ay=sy/col.length;if(solid(ax,ay))continue;
+      const hs=[];let rr=0;around(ax,ay,.4,(i,d)=>{if(h[i]<=wh+2.5&&h[i]>=1.5){hs.push(h[i]);rr+=d}});if(hs.length<5||Math.sqrt(rr/hs.length)>.28)continue;hs.sort((a,b)=>a-b);
+      // walk down from the wire: the string must be continuous for at least 4.5 m (15 ft) below it
+      let lo=hs[hs.length-1];if(lo<wh-1.2)continue;for(let i=hs.length-2;i>=0;i--){if(lo-hs[i]<=2.2)lo=hs[i];else break}
+      const top=hs[hs.length-1];if(top-lo<4.5)continue;
+      // and it must be thin: clear air beside it over that stretch, away from the wire heights
+      let inner=0,ann=0;around(ax,ay,1.6,(i,d)=>{const hh=h[i];if(hh<lo||hh>wh-1.5)return;if(d<=.2025)inner++;else if(d>=.64)ann++});
+      if(inner<4||(inner/.64)/(ann/6+.15)<3)continue;
+      cand2.push({x:ax,y:ay,top,inner:hs.length,ratio:99,lo})}}});
+  cand2.sort((a,b)=>b.inner-a.inner);for(const p of cand2){const near=poles.find(q=>(q.x-p.x)**2+(q.y-p.y)**2<4);if(near){near.top=Math.max(near.top,p.top);continue}p.g=gAt(p.x,p.y);poles.push(p)}
   // a pole that wires come to is a utility pole; one that stands alone is a light, signal or flag pole (or a palm)
   poles.forEach(p=>{p.att=[];runs.forEach(r=>{let bd=6.25,bh=0;for(const q of r.pts){const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;bh=q[3]}}if(bh&&bh<=p.top+1.5)p.att.push(bh)});p.att.sort((a,b)=>b-a);p.util=p.att.length>0});
   return {poles,wires:runs,R,src:raw.src,n:raw.n,gAt,h}};
