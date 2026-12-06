@@ -48,6 +48,21 @@ async function fetchPoints(lat,lon,R,prog){
     done+=bufs.length;prog&&prog(done/nodes.length);await new Promise(r=>setTimeout(r,0))}
   return {n,x:px.subarray(0,n),y:py.subarray(0,n),z:pz.subarray(0,n),c:pc.subarray(0,n),r:pr.subarray(0,n),R,src:{name:src.name,from:src.from,to:src.to,ql:src.ql},bytes,tiles:nodes.length}}
 X.fetchPoints=fetchPoints;
+// spans: neighbouring utility poles are joined when they stand in a row (a third pole on the same line), when their crossarms are
+// square to the line between them, or when wire was measured along it. Each height the two poles share becomes one span.
+// U: poles {x,y,top,g,lv,dir} in metres from the pin (g = ground at the pole relative to the pin); runs: measured wires.
+X.spans=(U,runs)=>{const out=[],wireNear=(px,py)=>runs.some(r=>r.pts.some(q=>(q[0]-px)**2+(q[1]-py)**2<=9));
+  for(let i=0;i<U.length;i++)for(let j=i+1;j<U.length;j++){const a=U[i],b=U[j],d=Math.hypot(b.x-a.x,b.y-a.y);if(d<12||d>85)continue;const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d;
+    if(U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return t>3&&t<d-3&&Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<2.5}))continue;
+    const row=U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<1.6&&t>-95&&t<d+95});
+    const sq=a.dir&&b.dir&&Math.abs(a.dir[0]*ux+a.dir[1]*uy)>.85&&Math.abs(b.dir[0]*ux+b.dir[1]*uy)>.85;
+    let ok=0,nn=0;for(let t=.1;t<1;t+=.1){nn++;if(wireNear(a.x+t*d*ux,a.y+t*d*uy))ok++}
+    if(!(row||sq||ok>=.5*nn))continue;
+    const L=[];(a.lv||[]).forEach(v=>{const u=(b.lv||[]).filter(w=>Math.abs(w-v)<=1.3).sort((p,q)=>Math.abs(p-v)-Math.abs(q-v))[0];if(u!=null&&!L.some(o=>o[1]===u))L.push([v,u])});
+    if(!L.length)L.push([a.top,b.top]);const low=Math.min(...L.map(o=>Math.min(o[0],o[1])));
+    L.forEach(([v,u],n)=>{const hm=(v+u)/2,za=(a.g||0)+v,zb=(b.g||0)+u,sag=Math.min(.8,d/50);
+      out.push({est:1,main:n===0?1:0,low,h:hm,len:d,pts:[[a.x,a.y,za,v],[(a.x+b.x)/2,(a.y+b.y)/2,(za+zb)/2-sag,hm-sag],[b.x,b.y,zb,u]]})})}
+  return out};
 // was this spot (metres from the pin) hidden from the survey by a roof or heavy canopy?
 X.blindAt=(res,x,y)=>{if(!res||!res.blind)return false;const bx=Math.floor((x-(res.ox||0)+res.R)/4),by=Math.floor((y-(res.oy||0)+res.R)/4);if(bx<0||by<0||bx>=res.nb||by>=res.nb)return true;const k=by*res.nb+bx;return !!(atob(res.blind).charCodeAt(k>>3)>>(k&7)&1)};
 
@@ -98,7 +113,9 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     let ax=(Xc+.5)/2-R,ay=(Y+.5)/2-R,c=col(ax,ay);if(c.o<5)continue;ax=c.sx/c.m;ay=c.sy/c.m;c=col(ax,ay);if(c.o<6)continue;
     if(onBldg(ax,ay))continue;c.hs.sort((p,q)=>p-q);let top=c.hs[0];for(const v of c.hs){if(v-top<=4)top=v;else break}if(top<6||top>27)continue;
     const lim=Math.min(top,9);let ring=0,low=0;around(ax,ay,2,(i,d)=>{const hh=h[i];if(hh<2||hh>lim)return;if(d>=.81)ring++;else if(d<=.16)low++});
-    if(ring>Math.max(10,2.5*low))continue;cand.push({x:ax,y:ay,top,inner:c.m,ring})}
+    if(ring>Math.max(10,2.5*low))continue;
+    // nothing roof-like at its top: a wall or balcony stack ends in a slab of returns, a pole ends in air (arms and wires are few)
+    let cap=0;around(ax,ay,3,(i,d)=>{if(d>.25&&h[i]>=top-1.5)cap++});if(cap>=40)continue;cand.push({x:ax,y:ay,top,inner:c.m,ring})}
   cand.sort((p,q)=>q.inner-p.inner);const poles=[],cand2=[];
   for(const p of cand)if(!poles.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<2.25))poles.push(p);
   poles.forEach(p=>{p.g=gAt(p.x,p.y)});
@@ -162,40 +179,26 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   {const kept=runs.filter(r=>{let e=0;r.pts.forEach(q=>{if(solid(q[0],q[1]))e++});if(e<=.5*r.pts.length)return true;
     return poles.some(p=>r.pts.some(q=>(q[0]-p.x)**2+(q[1]-p.y)**2<=9))});runs.length=0;runs.push(...kept)}
   // what hangs on each pole: heights where returns bunch up beside the shaft are crossarms, wire attachments or equipment.
-  // A pole is treated as a utility pole when wires were measured coming to it, when it carries a two-sided crossarm, or when it
-  // is 36 ft or taller (street lights and signals are shorter and carry a one-sided arm).
+  // LiDAR alone calls it a utility pole only on hard evidence: a straight two-sided crossarm, or wire measured coming to it.
+  // (A palm is also a thin tall shaft, but its crown is round, not a straight bar. Street lights carry a one-sided arm.)
   poles.forEach(p=>{p.att=[];runs.forEach(r=>{let bd=6.25,bh=0;for(const q of r.pts){const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;bh=q[3]}}if(bh&&bh<=p.top+1.5)p.att.push(bh)});
     const hist=new Uint16Array(120),arm={};around(p.x,p.y,1.6,(i,d)=>{const hh=h[i];if(d<.1225||hh<4||hh>p.top+.4)return;const b=Math.floor(hh*2);hist[b]++;(arm[b]=arm[b]||[]).push(i)});
     const pk=[];for(let b=8;b<118;b++){const v=hist[b]+hist[b+1];if(v>=5&&hist[b]>=hist[b-1]&&hist[b]>=hist[b+1])pk.push([(b+.5)/2,v,b])}
     pk.sort((a,b)=>b[1]-a[1]);const lv=[];for(const q of pk){if(lv.length<4&&!lv.some(o=>Math.abs(o[0]-q[0])<1.2))lv.push(q)}
-    let two=false;p.dir=null;if(lv.length){const pts=[...(arm[lv[0][2]]||[]),...(arm[lv[0][2]+1]||[])];let sxx=0,sxy=0,syy=0;pts.forEach(i=>{const dx=x[i]-p.x,dy=y[i]-p.y;sxx+=dx*dx;sxy+=dx*dy;syy+=dy*dy});
-      const th=.5*Math.atan2(2*sxy,sxx-syy),ux=Math.cos(th),uy=Math.sin(th);let lo=0,hi=0;pts.forEach(i=>{const t=(x[i]-p.x)*ux+(y[i]-p.y)*uy;if(t<lo)lo=t;if(t>hi)hi=t});
-      two=pts.length>=8&&lo<-.45&&hi>.45;if(two)p.dir=[-uy,ux]} // wires run square to the crossarm
+    p.arm=0;p.dir=null;for(const L of lv){const pts=[...(arm[L[2]]||[]),...(arm[L[2]+1]||[])];if(pts.length<6)continue;let sxx=0,sxy=0,syy=0;pts.forEach(i=>{const dx=x[i]-p.x,dy=y[i]-p.y;sxx+=dx*dx;sxy+=dx*dy;syy+=dy*dy});
+      const th=.5*Math.atan2(2*sxy,sxx-syy),ux=Math.cos(th),uy=Math.sin(th);let lo=0,hi=0,across=0,along=0;pts.forEach(i=>{const t=(x[i]-p.x)*ux+(y[i]-p.y)*uy,w=(x[i]-p.x)*uy-(y[i]-p.y)*ux;if(t<lo)lo=t;if(t>hi)hi=t;along+=t*t;across+=w*w});
+      if(lo<-.45&&hi>.45&&across<.2*along){p.arm=1;p.dir=[-uy,ux];break}} // wires run square to the crossarm
     p.lv=lv.map(q=>q[0]);if(!p.lv.some(v=>p.top-v<1.2))p.lv.push(p.top);p.lv.sort((a,b)=>b-a);
-    p.util=p.att.length>0||two||p.top>=11});
-  // spans: neighbouring utility poles are joined when they stand in a row (a third pole on the same line), when their crossarms
-  // are square to the line between them, or when wire was measured along it. Each shared level becomes one span.
-  const U=poles.filter(p=>p.util),spans=[],wireNear=(px,py)=>runs.some(r=>r.pts.some(q=>(q[0]-px)**2+(q[1]-py)**2<=9));
-  for(let i=0;i<U.length;i++)for(let j=i+1;j<U.length;j++){const a=U[i],b=U[j],d=Math.hypot(b.x-a.x,b.y-a.y);if(d<12||d>85)continue;const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d;
-    if(U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return t>3&&t<d-3&&Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<2.5}))continue; // another pole stands between
-    const row=U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<1.6&&t>-95&&t<d+95});
-    const sq=a.dir&&b.dir&&Math.abs(a.dir[0]*ux+a.dir[1]*uy)>.85&&Math.abs(b.dir[0]*ux+b.dir[1]*uy)>.85;
-    let ok=0,nn=0;for(let t=.1;t<1;t+=.1){nn++;if(wireNear(a.x+t*d*ux,a.y+t*d*uy))ok++}
-    if(!(row||sq||ok>=.5*nn))continue;
-    const L=[];a.lv.forEach(v=>{const u=b.lv.filter(w=>Math.abs(w-v)<=1.3).sort((p,q)=>Math.abs(p-v)-Math.abs(q-v))[0];if(u!=null&&!L.some(o=>o[1]===u))L.push([v,u])});
-    if(!L.length)L.push([a.top,b.top]);
-    L.forEach(([v,u],n)=>{const hm=(v+u)/2;if(runs.some(r=>Math.abs(r.h-hm)<1&&r.pts.some(q=>Math.abs((q[0]-a.x)*uy-(q[1]-a.y)*ux)<2.5&&(q[0]-a.x)*ux+(q[1]-a.y)*uy>d*.3&&(q[0]-a.x)*ux+(q[1]-a.y)*uy<d*.7)))return; // already measured
-      const za=a.g+v,zb=b.g+u,sag=Math.min(.8,d/50);spans.push({est:1,main:n===0?1:0,low:Math.min(...L.map(o=>Math.min(o[0],o[1]))),h:hm,len:d,pts:[[a.x,a.y,za,v],[(a.x+b.x)/2,(a.y+b.y)/2,(za+zb)/2-sag,hm-sag],[b.x,b.y,zb,u]]})});
-    if(!a.dir)a.dir=[ux,uy];if(!b.dir)b.dir=[ux,uy]}
+    p.util=p.att.length>0||p.arm===1});
   const pin=raw.pin||[0,0],ox=-pin[0],oy=-pin[1],g0=gAt(pin[0],pin[1]),r1=v=>Math.round(v*10)/10;
   // where the survey could not see the ground well (under roofs and heavy canopy), on a 4 m grid, packed as bits
   const NB=Math.ceil(W/4),bits=new Uint8Array(Math.ceil(NB*NB/8));
   for(let by=0;by<NB;by++)for(let bx=0;bx<NB;bx++){let t=0,b=0;for(let Y=by*4;Y<Math.min(W,by*4+4);Y++)for(let Xc=bx*4;Xc<Math.min(W,bx*4+4);Xc++){t++;if(bm[Y*W+Xc]||gn[Y*W+Xc]===0)b++}if(b>=.5*t){const k=by*NB+bx;bits[k>>3]|=1<<(k&7)}}
   return {R,ox:r1(ox),oy:r1(oy),src:raw.src,n:raw.n,den:Math.round(raw.n/(4*R*R)),nb:NB,blind:btoa(String.fromCharCode(...bits)),g0:r1(g0),
-    poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
-    wires:[...runs,...spans].map(w=>({h:r1(w.h),len:Math.round(w.len),...(w.est?{est:1,main:w.main,low:r1(w.low)}:{}),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
+    poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,arm:p.arm?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
+    wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar8-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
+X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar9-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat+A.cy/111320,+lon+A.cx/111320/Math.cos(lat*RAD),A.R,p=>{X.pct=p;emit()});raw.pin=[-A.cx,-A.cy];X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}

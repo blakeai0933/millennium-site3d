@@ -95,8 +95,9 @@ function fuse(res){if((res.den||0)<8){S.lidar=null;S.lidarNote=`the public LiDAR
   P.pw.p=P.pw.p.filter(o=>o[9].weak!=='dup');
   U.filter(q=>!used.has(q)).forEach(q=>P.pw.p.push([q.x,q.y,'p','',0,0,'','','L',{src:['L'],top:q.top,lv:q.lv,gz:q.g,dir:q.dir}]));
   P.pw.l=P.pw.l.filter(l=>l[2]!=='L');
-  res.wires.forEach(w=>P.pw.l.push([w.pts.map(q=>[q[0],q[1]]),0,'L',0,{h:w.h,z:w.pts.map(q=>q[2]),est:w.est?1:0,main:w.est?w.main:1,low:w.low||w.h}]));
-  S.lidar={R:res.R,from:res.src.from,to:res.src.to,poles:U.length,wires:res.wires.filter(w=>!w.est).length,spans:res.wires.filter(w=>w.est&&w.main).length,drop}}
+  const LP=P.pw.p.filter(o=>o[9].src.includes('L')).map(o=>({x:o[0],y:o[1],top:o[9].top,g:o[9].gz||0,lv:o[9].lv||[],dir:o[9].dir})),SP=SVLIDAR.spans(LP,res.wires);
+  [...res.wires,...SP].forEach(w=>P.pw.l.push([w.pts.map(q=>[q[0],q[1]]),0,'L',0,{h:w.h,z:w.pts.map(q=>q[2]),est:w.est?1:0,main:w.est?w.main:1,low:w.low||w.h}]));
+  S.lidar={R:res.R,from:res.src.from,to:res.src.to,poles:U.length,wires:res.wires.length,spans:SP.filter(w=>w.main).length,drop}}
 // the lot: the county parcel at (or nearest) the pin. The survey reaches 500 ft beyond its outermost points.
 async function lot(){try{const u=`https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0/query?geometry=${lon},${lat}&geometryType=esriGeometryPoint&inSR=4326&distance=35&units=esriSRUnit_Meter&spatialRel=esriSpatialRelIntersects&outFields=AIN,SitusAddress&returnGeometry=true&outSR=4326&f=json`;
     const j=await (await fetch(u)).json(),F=(j.features||[]).map(f=>{const ring=(f.geometry.rings||[])[0]||[],pts=ring.map(q=>toXY(q[0],q[1]));let inside=false,dmin=1e9;
