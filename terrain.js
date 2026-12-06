@@ -14,7 +14,8 @@ const https=u=>typeof u==='string'&&/^https:\/\//i.test(u)?u:'';
 const FT=3.28084,RAD=Math.PI/180,R=6378137;
 const BELOW='siteReachFill'; // tools.js layer id: terrain draws under the site rings, poles and pin
 const HALF=400;              // metres of ground from the pin to the edge of the terrain window
-const T={dem:null,src:null,shade:'slope',contours:true,pmode:false,pts:[],busy:false,conds:null,lidar:null,up:null};
+const CT_HALF=200;           // metres from the pin that get contours (about 650 ft)
+const T={dem:null,src:null,shade:'slope',contours:true,ci:'auto',pmode:false,pts:[],busy:false,conds:null,lidar:null,up:null};
 const L={};
 const X=window.SVT={};
 
@@ -84,13 +85,14 @@ const corners=d=>[p2ll(d,-0.5,-0.5),p2ll(d,d.w-0.5,-0.5),p2ll(d,d.w-0.5,d.h-0.5)
 // ---------- contours (marching squares, joined into lines) ----------
 function interval(relief){return relief<15?1:relief<40?2:relief<100?5:relief<250?10:20}
 function smooth(d){const {w,h,z}=d,o=new Float32Array(w*h);for(let r=0;r<h;r++)for(let c=0;c<w;c++){let s=0,n=0;for(let dr=-1;dr<=1;dr++)for(let dc=-1;dc<=1;dc++){const rr=r+dr,cc=c+dc;if(rr<0||cc<0||rr>=h||cc>=w)continue;s+=z[rr*w+cc];n++}o[r*w+c]=s/n}return o}
-function contours(d,step){const {w,h}=d,z=d.src==='3dep'?smooth(d):d.z;let mn=1e9,mxv=-1e9;for(const v of z){if(v<mn)mn=v;if(v>mxv)mxv=v}
+// contours cover the box [r0,r1]x[c0,c1] of the grid (the area around the site), not the whole window
+function contours(d,step,bx){const {w,h}=d,z=d.src==='3dep'?smooth(d):d.z,[R0,R1,C0,C1]=bx||[0,h-1,0,w-1];let mn=1e9,mxv=-1e9;for(let r=R0;r<=R1;r++)for(let c=C0;c<=C1;c++){const v=z[r*w+c];if(v<mn)mn=v;if(v>mxv)mxv=v}
   const out=[];
   for(let lv=Math.ceil(mn/step)*step;lv<=mxv;lv+=step){const pt=new Map(),adj=new Map();
     const key=(r,c,v)=>((r*w+c)<<1)|v; // v=0: edge to the right of (r,c); v=1: edge below (r,c)
     const at=k=>{if(pt.has(k))return;const v=k&1,i=k>>1,r=Math.floor(i/w),c=i%w,a=z[i],b=v?z[i+w]:z[i+1],t=(lv-a)/(b-a);pt.set(k,v?[c,r+t]:[c+t,r])};
     const link=(a,b)=>{at(a);at(b);(adj.get(a)||adj.set(a,[]).get(a)).push(b);(adj.get(b)||adj.set(b,[]).get(b)).push(a)};
-    for(let r=0;r<h-1;r++)for(let c=0;c<w-1;c++){const tl=z[r*w+c]>=lv,tr=z[r*w+c+1]>=lv,br=z[(r+1)*w+c+1]>=lv,bl=z[(r+1)*w+c]>=lv,idx=tl*8+tr*4+br*2+bl;if(idx===0||idx===15)continue;
+    for(let r=R0;r<R1;r++)for(let c=C0;c<C1;c++){const tl=z[r*w+c]>=lv,tr=z[r*w+c+1]>=lv,br=z[(r+1)*w+c+1]>=lv,bl=z[(r+1)*w+c]>=lv,idx=tl*8+tr*4+br*2+bl;if(idx===0||idx===15)continue;
       const T_=key(r,c,0),B_=key(r+1,c,0),L_=key(r,c,1),R_=key(r,c+1,1);
       switch(idx){case 1:case 14:link(L_,B_);break;case 2:case 13:link(B_,R_);break;case 3:case 12:link(L_,R_);break;case 4:case 11:link(T_,R_);break;
         case 6:case 9:link(T_,B_);break;case 7:case 8:link(L_,T_);break;
@@ -127,7 +129,10 @@ function vis(on){['img','ct','ctl','pl','pp'].forEach(k=>{try{L[k]&&L[k].setOpti
 function paint(C){const map=C.map,d=T.dem;if(!map||!d||!window.atlas)return;ensureLayers(C);
   if(T.shade!=='off'){const o={url:shadeImage(d,T.shade),coordinates:corners(d),opacity:1,visible:C.tab==='terrain'};
     if(!L.img){L.img=new atlas.layer.ImageLayer(o,'trImg');map.layers.add(L.img,map.layers.getLayerById('trCt')?'trCt':undefined)}else L.img.setOptions(o)}
-  if(!d.ct){let mn=1e9,mxv=-1e9;for(const v of d.z){if(v<mn)mn=v;if(v>mxv)mxv=v}d.step=interval(mxv-mn);d.ct=contours(d,d.step)}
+  if(!d.ct||d.ctFor!==T.ci){const [pc,pr]=ll2p(d,C.lon,C.lat),hp=CT_HALF/(d.g/FT),bx=[Math.max(0,Math.floor(pr-hp)),Math.min(d.h-1,Math.ceil(pr+hp)),Math.max(0,Math.floor(pc-hp)),Math.min(d.w-1,Math.ceil(pc+hp))];
+    let mn=1e9,mxv=-1e9;for(let r=bx[0];r<=bx[1];r++)for(let c=bx[2];c<=bx[3];c++){const v=d.z[r*d.w+c];if(v<mn)mn=v;if(v>mxv)mxv=v}
+    d.step=T.ci==='auto'?interval(mxv-mn):+T.ci;if((mxv-mn)/d.step>250)d.step=Math.ceil((mxv-mn)/250); // keep the line count sane
+    d.ct=contours(d,d.step,bx);d.ctFor=T.ci}
   L.src.clear();L.src.add(d.ct.lines.map(o=>new atlas.data.Feature(new atlas.data.LineString(o.line.map(([c,r])=>p2ll(d,c,r))),{el:Math.round(o.lv),ix:Math.round(o.lv/d.step)%5===0})));
   vis(C.tab==='terrain');key(C)}
 function key(C){const S=window.KEYSW;if(!S||!window.mapKey)return;const reach=+(C.LS.get('reach')||C.P.r||150),d=T.dem;
@@ -234,13 +239,16 @@ function panel(C){const reach=+(C.LS.get('reach')||C.P.r||150),d=T.dem,st=d?stat
   $('side').innerHTML=`<h3>Terrain and site conditions</h3>${srcLine}<div id="trLidar"></div>
     ${sum}
     <h4>Map</h4><div class="seg" id="trShade">${[['slope','Slope colors'],['hill','Hillshade'],['off','Photo only']].map(([k,t])=>`<button type="button" data-s="${k}" class="${T.shade===k?'on':''}">${t}</button>`).join('')}</div>
-    <label class="ck" style="margin-top:8px"><input type="checkbox" id="trCt" ${T.contours?'checked':''}> Contours${d&&d.step?` every ${d.step} ft`:''}</label>
+    <div class="row" style="margin-top:8px"><label class="ck"><input type="checkbox" id="trCt" ${T.contours?'checked':''}> Contours every</label>
+    <select id="trCi" style="height:30px;border-radius:6px;border:1px solid var(--line);background:#0b1116;color:var(--ink);font:inherit;font-size:13px">${['auto',1,2,5,10,20].map(v=>`<option value="${v}" ${String(T.ci)===String(v)?'selected':''}>${v==='auto'?`Auto${d&&d.step&&T.ci==='auto'?` (${d.step} ft)`:''}`:v+' ft'}</option>`).join('')}</select></div>
+    <div class="dim" style="font-size:11px">Contours are drawn within about 650 ft of the site pin.</div>
     <h4>Ground profile</h4><button class="btn ${T.pmode?'on':''}" id="trPm" type="button">${T.pmode?'Stop drawing':'Draw a profile (tap A, then B)'}</button> ${T.pts.length?'<button class="btn" id="trPc" type="button">Clear</button>':''}
     <div id="trProf"></div>
     <h4>Site conditions at the pin</h4><div id="trCond"><div class="dim">Checking flood, seismic and soil maps…</div></div>
     <div class="note">Everything here is a screen from public maps, so it can be out of date or miss things. The geotechnical report, the civil set and the site walk govern. Flood: FEMA National Flood Hazard Layer. Seismic zones: California Geological Survey. Soil: USDA NRCS soil survey (SSURGO). LiDAR dates: USGS 3DEP index.</div>`;
   document.querySelectorAll('#trShade button').forEach(b=>b.onclick=()=>{T.shade=b.dataset.s;C.LS.set('tshade',T.shade);paint(C);panel(C)});
   $('trCt').onchange=e=>{T.contours=e.target.checked;C.LS.set('tct',T.contours);vis(true);key(C)};
+  $('trCi').onchange=e=>{T.ci=e.target.value;C.LS.set('tci',T.ci);if(!T.contours){T.contours=true;C.LS.set('tct',true)}paint(C);panel(C)};
   $('trPm').onclick=()=>{T.pmode=!T.pmode;if(T.pmode&&T.pts.length>=2)T.pts=[];if(C.map)C.map.getCanvasContainer().style.cursor=T.pmode?'crosshair':'';panel(C)};
   if($('trPc'))$('trPc').onclick=()=>{T.pts=[];drawProfile(C);panel(C)};
   if($('trRetry'))$('trRetry').onclick=e=>{e.preventDefault();upgrade(C)};
@@ -260,7 +268,7 @@ async function load(C){if(T.dem||T.busy)return;T.busy=true;
   if(C.tab==='terrain')panel(C);upgrade(C)}
 
 X.layers=(t,C)=>{vis(t==='terrain');if(t!=='terrain'){const k=$('keyT');if(k)k.remove();if(C&&C.map)C.map.getCanvasContainer().style.cursor=''}};
-X.tab=C=>{T.shade=C.LS.get('tshade')||T.shade;const ct=C.LS.get('tct');if(ct!=null)T.contours=!!ct;
+X.tab=C=>{T.shade=C.LS.get('tshade')||T.shade;T.ci=C.LS.get('tci')||T.ci;const ct=C.LS.get('tct');if(ct!=null)T.contours=!!ct;
   if(C.map){ensureLayers(C);C.map.setCamera({center:[C.lon,C.lat],zoom:16.6,type:'ease',duration:600})}
   panel(C);if(T.dem){paint(C)}else load(C)};
 })();
