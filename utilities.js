@@ -35,7 +35,8 @@ async function load(C){const {lat,lon}=C,d=0.0028,k=Math.cos(lat*RAD),dx=d/k,box
   if(inLA(lat,lon))jobs.push((async()=>{const ext=box.join(','),u=`${LACO}?geometry=${ext}&geometryType=esriGeometryEnvelope&sr=4326&layers=all:${Object.values(LG).flat().join(',')}&tolerance=0&mapExtent=${ext}&imageDisplay=600,600,96&returnGeometry=true&f=json`;
       const r=await fetch(u);if(!r.ok)throw new Error('LA County answered '+r.status);const j=await r.json();if(j.error)throw new Error(j.error.message||'LA County service error');
       const kind=id=>Object.keys(LG).find(k=>LG[k].includes(id));
-      (j.results||[]).forEach(f=>{const k=kind(f.layerId),a=f.attributes||{},g=f.geometry||{};if(!k)return;
+      (j.results||[]).forEach(f=>{const k=kind(f.layerId),a={},g=f.geometry||{};if(!k)return;
+        Object.entries(f.attributes||{}).forEach(([n,v])=>{const s=String(v==null?'':v).trim();if(s&&!/^(null|not coded|unknown|0)$/i.test(s))a[n]=s});
         if(g.paths)g.paths.forEach(p=>{if(p.length>1)out.lines.push({k,pts:p.map(q=>[+q[0],+q[1]]),a})});
         else if(isFinite(g.x)&&isFinite(g.y))out.pts.push({k,ll:[+g.x,+g.y],src:'laco',a})});out.src.laco=true})().catch(e=>out.notes.push('LA County storm drain / sewer: '+(e.message||e))));
   await Promise.all(jobs);return out}
@@ -70,7 +71,9 @@ X.section=C=>{const side=$('side');if(!side)return;let el=$('utSec');if(!el){el=
     if(!S.busy)S.busy=load(C).then(d=>{S.data=d;draw(C);if(C.tab==='terrain')X.section(C)},e=>{S.data={pts:[],lines:[],notes:[String(e.message||e)],src:{}};if(C.tab==='terrain')X.section(C)});return}
   const D=S.data,reach=+(C.LS.get('reach')||C.P.r||150),s=summary(C,D,reach),fmt=d=>`${Math.round(d)} ft`;
   const rows=[];
-  s.drains.slice(0,1).forEach(o=>rows.push(['Storm drain (LA County)',`${esc(o.l.a.NAME||'')} ${size(o.l.a)?'· '+size(o.l.a):''}${o.l.a.MATERIAL?' · '+esc(o.l.a.MATERIAL):''}`,`${fmt(o.d)} ${dir(C,o.at)}`]));
+  const sdRow=(label,o)=>o&&rows.push([label,[o.l.a.NAME,size(o.l.a),o.l.a.MATERIAL,o.l.a.ASBDATE?'built '+String(o.l.a.ASBDATE).split('/').pop():''].filter(Boolean).map(esc).join(' · ')||'no details on record',`${fmt(o.d)} ${dir(C,o.at)}`]);
+  sdRow('Storm drain main (LA County)',s.drains.find(o=>o.l.k==='drain'));
+  sdRow('Storm drain lateral (LA County)',s.drains.find(o=>o.l.k==='lat'));
   s.sewers.slice(0,1).forEach(o=>rows.push(['Sewer (LA County)',`${esc(o.l.a.PIPE_LOCN||o.l.a.NAME||'')} ${size(o.l.a)}`,`${fmt(o.d)} ${dir(C,o.at)}`]));
   if(s.cbs.length){const n=s.cbs.map(p=>dist(C,p.ll)).sort((a,b)=>a-b)[0];rows.push(['Catch basins (LA County)',`${s.cbs.length} within 1,000 ft`,fmt(n)])}
   if(s.mhs.length){const n=s.mhs.map(p=>dist(C,p.ll)).sort((a,b)=>a-b)[0];rows.push(['Maintenance holes (LA County)',`${s.mhs.length} within 1,000 ft`,fmt(n)])}
