@@ -57,7 +57,7 @@ X.spans=(U,runs)=>{const out=[],wireNear=(px,py)=>runs.some(r=>r.pts.some(q=>(q[
     const row=Math.abs(a.top-b.top)<=5&&U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<1.6&&t>-95&&t<d+95&&Math.abs(c.top-a.top)<=5});
     const sq=d<=60&&Math.abs(a.top-b.top)<=3&&a.dir&&b.dir&&Math.abs(a.dir[0]*ux+a.dir[1]*uy)>.9&&Math.abs(b.dir[0]*ux+b.dir[1]*uy)>.9;
     let ok=0,nn=0;for(let t=.1;t<1;t+=.1){nn++;if(wireNear(a.x+t*d*ux,a.y+t*d*uy))ok++}
-    if(!(row||sq||ok>=.5*nn))continue;
+    if(!(row||(sq&&ok>=.2*nn)||ok>=.5*nn))continue; // crossarms square to the line count only with some wire seen along it
     const L=[];(a.lv||[]).forEach(v=>{const u=(b.lv||[]).filter(w=>Math.abs(w-v)<=1.3).sort((p,q)=>Math.abs(p-v)-Math.abs(q-v))[0];if(u!=null&&!L.some(o=>o[1]===u))L.push([v,u])});
     if(!L.length)L.push([a.top,b.top]);const low=Math.min(...L.map(o=>Math.min(o[0],o[1])));
     L.forEach(([v,u],n)=>{const hm=(v+u)/2,za=(a.g||0)+v,zb=(b.g||0)+u,sag=Math.min(.8,d/50);

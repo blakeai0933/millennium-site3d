@@ -59,17 +59,23 @@ Each feed fails on its own: if one is down, its section says so and the rest of 
 
 ## Poles and wires measured from LiDAR (lidar.js)
 
-Within 120 m (about 400 ft) of the pin the viewer downloads the USGS 3DEP point cloud (public Entwine tiles on AWS, no key;
-about 15 MB, decoded in the browser with laz-perf, Apache-2.0, in `/vendor`) and measures:
+The search area is the county parcel at (or nearest) the pin, plus 500 ft beyond its outermost points (LA County parcel
+service; elsewhere 650 ft around the pin). Inside it the viewer downloads the USGS 3DEP point cloud (public Entwine tiles on
+AWS, no key; 15 to 50 MB, decoded in the browser with laz-perf, Apache-2.0, in `/vendor`) and measures, poles first:
 
-- **Wires**: returns with clear air around them that line up at a steady height. Each run keeps its surveyed height along its
-  length, so sag is drawn as surveyed. Coloured by height above ground: 8.5 m and up (upper power level), 6.2 to 8.5 m
-  (lower power level), under 6.2 m (phone / cable level). The level names are read from height only.
-- **Poles**: a thin vertical string of returns under a wire (a utility pole), with its height and the heights where
-  hardware or wires bunch up; or a thin vertical object with no wires coming to it (a street light, signal or flag pole).
-- poles.js then treats LiDAR as the best evidence inside that radius: measured poles take the measured position (about 2 ft);
-  poles reported only by maps or street photos that LiDAR shows without wires, or does not show, are kept but drawn small and
-  grey and left out of the conflict count; guessed spans between poles are no longer drawn where LiDAR looked.
+- **Poles**: a thin vertical string of returns with clear air round the shaft and nothing roof-like at its top, not standing
+  in a building face. Each gets its position (about 2 ft), height, and the heights where crossarms or hardware sit.
+- **Utility pole or not**: LiDAR alone says "utility pole" only for a straight two-sided crossarm or wire measured coming to
+  the pole. A shaft crowded by trees is accepted when it stands on the line through two such poles at about their height
+  (poles stand in rows). Palms, street lights and signals fail these tests.
+- **Spans**: neighbouring utility poles in a row are joined, one span per crossarm height they share. The wires themselves are
+  often too thin for the survey, so spans are drawn pole to pole (dashed) at the measured attachment heights. Wire runs the
+  survey did catch are drawn solid at their surveyed height.
+- **Reports from photos and maps** (Mapillary, OpenStreetMap, utility lists): a report that matches a measured pole takes its
+  position and height. A report LiDAR does not show as a utility pole is kept, drawn small and grey, and listed as something
+  to check; it is never silently dropped, and a site reads Clear only when street photos cover it and agree.
+- **Street tab**: every measured pole gets a marker at its surveyed position in Street View, labelled with its height, so the
+  model can be checked against the photo.
 
-Limits: trees can hide a wire or the lower part of a pole, thin service drops are often missed, and anything built or removed
-since the survey date is not reflected. The result is cached in the browser for 30 days per site.
+Limits: anything built or removed since the survey date is not reflected; a pole fully inside dense canopy can be missed;
+surveys under about 8 points per square metre (San Diego 2015, the 2018 wildfire surveys) are ignored.
