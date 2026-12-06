@@ -162,11 +162,27 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     good.forEach(T=>{
       const hs=T.map(p=>p.h).sort((a,b)=>a-b),os=T.map(p=>p.o).sort((a,b)=>a-b),o=os[os.length>>1];
       runs.push({pts:T.map(p=>[best.ax+p.t*best.ux+o*best.uy,best.ay+p.t*best.uy-o*best.ux,p.z,p.h]),h:hs[hs.length>>1],hmin:hs[0],len:T[T.length-1].t-T[0].t,ax:best.ax,ay:best.ay,ux:best.ux,uy:best.uy})})}
+  // floor edges, balconies and ledges of a building (above all one under construction) also read as straight lines in the air.
+  // They give themselves away by stacking: many levels on one plan line, a storey apart, or a short line far too high for a pole.
+  const fac=[];{const par=runs.map((_,i)=>i),find=i=>par[i]===i?i:(par[i]=find(par[i]));
+    const iv=r=>{const a=r.pts[0],b=r.pts[r.pts.length-1];return [a,b]};
+    for(let i=0;i<runs.length;i++)for(let j=i+1;j<runs.length;j++){const A=runs[i],B=runs[j];if(Math.abs(A.ux*B.uy-A.uy*B.ux)>.1)continue;
+      const [a0,a1]=iv(A),[b0,b1]=iv(B),bm_=[(b0[0]+b1[0])/2,(b0[1]+b1[1])/2];if(Math.abs((bm_[0]-a0[0])*A.uy-(bm_[1]-a0[1])*A.ux)>1.5)continue;
+      const ta=[0,(a1[0]-a0[0])*A.ux+(a1[1]-a0[1])*A.uy].sort((p,q)=>p-q),tb=[(b0[0]-a0[0])*A.ux+(b0[1]-a0[1])*A.uy,(b1[0]-a0[0])*A.ux+(b1[1]-a0[1])*A.uy].sort((p,q)=>p-q);
+      const ov=Math.min(ta[1],tb[1])-Math.max(ta[0],tb[0]);if(ov>=.5*Math.min(ta[1]-ta[0],tb[1]-tb[0]))par[find(i)]=find(j)}
+    const G={};runs.forEach((r,i)=>(G[find(i)]=G[find(i)]||[]).push(r));
+    Object.values(G).forEach(g=>{const lv=[];g.map(r=>r.h).sort((p,q)=>p-q).forEach(v=>{if(!lv.length||v-lv[lv.length-1]>1)lv.push(v)});
+      const gaps=lv.slice(1).map((v,i)=>v-lv[i]).sort((p,q)=>p-q),med=gaps.length?gaps[gaps.length>>1]:0;
+      const regular=lv.length>=4&&med>=2.6&&med<=5&&gaps.every(v=>Math.abs(v-med)<=.25*med);
+      if(lv.length>=6||regular||g.some(r=>r.h>20&&r.len<45))g.forEach(r=>{r.fac=1;fac.push(r)})});
+    const kept=runs.filter(r=>!r.fac);runs.length=0;runs.push(...kept)}
+  const onFac=(px,py)=>fac.some(r=>{const a=r.pts[0],b=r.pts[r.pts.length-1],L=Math.hypot(b[0]-a[0],b[1]-a[1])||1,ux=(b[0]-a[0])/L,uy=(b[1]-a[1])/L,t=(px-a[0])*ux+(py-a[1])*uy;
+    return t>=-2&&t<=L+2&&Math.abs((px-a[0])*uy-(py-a[1])*ux)<=2});
   // poles the wires hang from: under each wire, look for a vertical string of returns reaching up to it (trees often hide the lower shaft)
   const occAt=(ax,ay,wh)=>{const lo=Math.max(2,wh-8),nb=Math.ceil(wh-.5-lo),bins=new Uint8Array(nb+1);let m=0;around(ax,ay,.4,i=>{const hh=h[i];if(hh>=lo&&hh<wh-.5){bins[Math.floor(hh-lo)]=1;m++}});let o=0;for(let b=0;b<nb;b++)o+=bins[b];return [o,m,nb]};
   runs.forEach(r=>{const hits=[];for(let j=0;j<r.pts.length-1;j++){const p=r.pts[j],q=r.pts[j+1],L=Math.hypot(q[0]-p[0],q[1]-p[1]);
     for(let s=0;s<L;s+=.5){const f=s/L,bx=p[0]+f*(q[0]-p[0]),by=p[1]+f*(q[1]-p[1]),wh=p[3]+f*(q[3]-p[3]);
-      for(let o=-1;o<=1;o+=.5){let ax=bx+o*r.uy,ay=by-o*r.ux;let [oc,m,nb]=occAt(ax,ay,wh);if(nb<5||oc<Math.min(5,nb-1))continue;
+      if(wh>24)continue;for(let o=-1;o<=1;o+=.5){let ax=bx+o*r.uy,ay=by-o*r.ux;let [oc,m,nb]=occAt(ax,ay,wh);if(nb<5||oc<Math.min(5,nb-1))continue;
         let sx=0,sy=0,sm=0;around(ax,ay,.5,i=>{if(h[i]>=2&&h[i]<wh-.5){sx+=x[i];sy+=y[i];sm++}});ax=sx/sm;ay=sy/sm;[oc,m,nb]=occAt(ax,ay,wh);if(oc<Math.min(5,nb-1)||wallish(ax,ay))continue;
         // thin: the same test 1.2 m and 1.8 m to either side of the wire finds little
         let side=0;for(const d of [-1.8,-1.2,1.2,1.8])side=Math.max(side,occAt(ax+d*r.uy,ay-d*r.ux,wh)[0]);if(side>oc-2||m<8)continue;
@@ -175,6 +191,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
         let top=wh;around(ax,ay,.6,i=>{if(h[i]>top&&h[i]<=wh+3)top=h[i]});hits.push({x:ax,y:ay,top,inner:m,oc,ratio:99})}}}
     hits.sort((a,b)=>b.oc-a.oc||b.inner-a.inner);const keep=[];for(const p of hits)if(!keep.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<64))keep.push(p);cand2.push(...keep)});
   cand2.sort((a,b)=>b.inner-a.inner);for(const p of cand2){const near=poles.find(q=>(q.x-p.x)**2+(q.y-p.y)**2<4);if(near){near.top=Math.max(near.top,p.top);continue}p.g=gAt(p.x,p.y);poles.push(p)}
+  for(let i=poles.length-1;i>=0;i--)if(onFac(poles[i].x,poles[i].y))poles.splice(i,1);
   // a line of returns that hugs a roof edge and has no pole on it is an eave or parapet, not a wire
   {const kept=runs.filter(r=>{let e=0;r.pts.forEach(q=>{if(solid(q[0],q[1]))e++});if(e<=.5*r.pts.length)return true;
     return poles.some(p=>r.pts.some(q=>(q[0]-p.x)**2+(q[1]-p.y)**2<=9))});runs.length=0;runs.push(...kept)}
@@ -205,7 +222,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,arm:p.arm?1:0,row:p.row?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar10-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
+X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar11-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat+A.cy/111320,+lon+A.cx/111320/Math.cos(lat*RAD),A.R,p=>{X.pct=p;emit()});raw.pin=[-A.cx,-A.cy];X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
