@@ -66,7 +66,8 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   // roofs and dense canopy: cells full of raised returns with no ground seen beneath, grown by 2 m so walls and eaves are covered
   const ec=new Uint16Array(W*W);for(let i=0;i<n;i++)if(c[i]!==2&&h[i]>=2.5)ec[ci(y[i])*W+ci(x[i])]++;
   let bm=new Uint8Array(W*W);for(let k=0;k<W*W;k++)bm[k]=gn[k]===0&&ec[k]>=5?1:0;
-  const roof=(X.opt&&X.opt.dil)?null:bm.slice();
+  const roof=bm.slice(),roof1=bm.slice();for(let Y=1;Y<W-1;Y++)for(let Xc=1;Xc<W-1;Xc++){const k=Y*W+Xc;if(roof[k])roof1[k-1]=roof1[k+1]=roof1[k-W]=roof1[k+W]=roof1[k-W-1]=roof1[k-W+1]=roof1[k+W-1]=roof1[k+W+1]=1}
+  const wallish=(px,py)=>roof1[ci(py)*W+ci(px)]===1;
   for(let pass=0;pass<2;pass++){const o=bm.slice();for(let Y=1;Y<W-1;Y++)for(let Xc=1;Xc<W-1;Xc++){const k=Y*W+Xc;if(bm[k]&&(bm[k-1]+bm[k+1]+bm[k-W]+bm[k+W]>=1)){o[k-1]=o[k+1]=o[k-W]=o[k+W]=o[k-W-1]=o[k-W+1]=o[k+W-1]=o[k+W+1]=1}}bm=o}
   const solid=(px,py)=>bm[ci(py)*W+ci(px)]===1;
   // above-ground returns bucketed on a 0.5 m grid
@@ -142,7 +143,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   runs.forEach(r=>{const hits=[];for(let j=0;j<r.pts.length-1;j++){const p=r.pts[j],q=r.pts[j+1],L=Math.hypot(q[0]-p[0],q[1]-p[1]);
     for(let s=0;s<L;s+=.5){const f=s/L,bx=p[0]+f*(q[0]-p[0]),by=p[1]+f*(q[1]-p[1]),wh=p[3]+f*(q[3]-p[3]);
       for(let o=-1;o<=1;o+=.5){let ax=bx+o*r.uy,ay=by-o*r.ux;let [oc,m,nb]=occAt(ax,ay,wh);if(nb<5||oc<Math.min(5,nb-1))continue;
-        let sx=0,sy=0,sm=0;around(ax,ay,.5,i=>{if(h[i]>=2&&h[i]<wh-.5){sx+=x[i];sy+=y[i];sm++}});ax=sx/sm;ay=sy/sm;[oc,m,nb]=occAt(ax,ay,wh);if(oc<Math.min(5,nb-1))continue;
+        let sx=0,sy=0,sm=0;around(ax,ay,.5,i=>{if(h[i]>=2&&h[i]<wh-.5){sx+=x[i];sy+=y[i];sm++}});ax=sx/sm;ay=sy/sm;[oc,m,nb]=occAt(ax,ay,wh);if(oc<Math.min(5,nb-1)||wallish(ax,ay))continue;
         // thin: the same test 1.2 m and 1.8 m to either side of the wire finds little
         let side=0;for(const d of [-1.8,-1.2,1.2,1.8])side=Math.max(side,occAt(ax+d*r.uy,ay-d*r.ux,wh)[0]);if(side>oc-2||m<8)continue;
         // and not a wall: the same test 1.5 m and 2.5 m along the wire finds only the wire levels, not a continuous face
@@ -168,7 +169,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     poles:poles.map(p=>({x:r1(p.x),y:r1(p.y),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]),r1(q[1]),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar5-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
+X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar6-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat,+lon,R,p=>{X.pct=p;emit()});X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
