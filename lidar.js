@@ -97,7 +97,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   // --- wires: sparse returns hanging over open ground that line up, at a steady height ---
   const cell={};let nq=0;
   // a wire return has clear air right beneath it and almost nothing level with it; a roof is a dense sheet, a tree has returns below
-  for(const i of el){const hh=h[i];if(hh<4.2||hh>40)continue;let below=0,slab=0;
+  for(const i of el){const hh=h[i];if(hh<4.6||hh>40)continue;let below=0,slab=0;
     around(x[i],y[i],1,(j,d)=>{const dh=hh-h[j];if(dh>=-.35&&dh<=.35)slab++;else if(dh>.6&&dh<=3.2)below++;else if(dh<-.6&&dh>=-3.2)below+=.5});
     if(below>8||slab>20||bm[ci(y[i])*W+ci(x[i])])continue;
     const k=c2(y[i])*W2+c2(x[i]),q=cell[k]||(cell[k]={x:0,y:0,m:0,ix:[]});q.x+=x[i];q.y+=y[i];q.m++;q.ix.push(i)}
@@ -130,7 +130,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
         if(tr)tr.push(node);else tracks.push([node])}}});
     // a real wire holds a smooth height along its length and accounts for most of the returns near the line; a tree does neither
     const smooth=T=>{const d=[];for(let i=1;i<T.length-1;i++)d.push(Math.abs(T[i].z-(T[i-1].z+T[i+1].z)/2));d.sort((p,q)=>p-q);return !d.length||d[d.length>>1]<=.18};
-    const good=tracks.filter(T=>T.length>=4&&T[T.length-1].t-T[0].t>=10&&T.length>=.6*(T[T.length-1].b-T[0].b+1)&&smooth(T));
+    const good=tracks.filter(T=>T.length>=5&&T[T.length-1].t-T[0].t>=15&&T.length>=.6*(T[T.length-1].b-T[0].b+1)&&smooth(T));
     const tot=mine.reduce((a,q)=>a+q.m,0),used=good.reduce((a,T)=>a+T.reduce((s,p)=>s+p.m,0),0);
     if(used<.55*tot)continue;
     good.forEach(T=>{
@@ -160,7 +160,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     poles:poles.map(p=>({x:r1(p.x),y:r1(p.y),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]),r1(q[1]),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar2-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
+X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar3-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat,+lon,R,p=>{X.pct=p;emit()});X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
