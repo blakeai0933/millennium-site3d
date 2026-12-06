@@ -136,7 +136,7 @@ function paint(C){const map=C.map,d=T.dem;if(!map||!d||!window.atlas)return;ensu
     d.step=T.ci==='auto'?nice(Math.max(interval(ring.mx-ring.mn),(mxv-mn)/60)):+T.ci;if((mxv-mn)/d.step>250)d.step=nice((mxv-mn)/250); // keep the line count sane
     d.ct=contours(d,d.step,bx);d.ctFor=T.ci}
   L.src.clear();L.src.add(d.ct.lines.map(o=>new atlas.data.Feature(new atlas.data.LineString(o.line.map(([c,r])=>p2ll(d,c,r))),{el:Math.round(o.lv),ix:Math.round(o.lv/d.step)%5===0})));
-  vis(C.tab==='terrain');key(C)}
+  vis(C.tab==='terrain');key(C);try{window.SVC&&SVC.redraw(C)}catch(e){console.warn('civil',e)}}
 function key(C){const S=window.KEYSW;if(!S||!window.mapKey)return;const reach=+(C.LS.get('reach')||C.P.r||150),d=T.dem;
   mapKey($('am'),'keyT',[
     ...(T.shade==='slope'?[['Ground slope',BINS.map(b=>[S.sq(b[1]),b[2]])]]:T.shade==='hill'?[['Shading',[[S.sq('#9aa4ab'),'Hillshade (light from the northwest)']]]]:[]),
@@ -255,6 +255,7 @@ function panel(C){const reach=+(C.LS.get('reach')||C.P.r||150),d=T.dem,st=d?stat
   $('trPm').onclick=()=>{T.pmode=!T.pmode;if(T.pmode&&T.pts.length>=2)T.pts=[];if(C.map)C.map.getCanvasContainer().style.cursor=T.pmode?'crosshair':'';panel(C)};
   if($('trPc'))$('trPc').onclick=()=>{T.pts=[];drawProfile(C);panel(C)};
   if($('trRetry'))$('trRetry').onclick=e=>{e.preventDefault();upgrade(C)};
+  try{window.SVC&&SVC.section(C)}catch(e){console.warn('civil',e)}
   if(d)drawProfile(C);if(!T.pmode&&!T.pts.length&&$('trProf'))$('trProf').innerHTML='<div class="dim" style="margin-top:6px;font-size:12px">Turn on drawing, then tap two points on the map. Good for retaining-wall heights, ramp grades and the truck path in from the street.</div>';
   conditions(C).then(c=>{if(C.tab!=='terrain'||!$('trCond'))return;if($('trLidar'))$('trLidar').innerHTML=lidarHtml(c.li);
     const {rows,asks}=condRows(c,st);
@@ -270,8 +271,10 @@ async function load(C){if(T.dem||T.busy)return;T.busy=true;
   finally{T.busy=false}
   if(C.tab==='terrain')panel(C);upgrade(C)}
 
-X.layers=(t,C)=>{vis(t==='terrain');if(t!=='terrain'){const k=$('keyT');if(k)k.remove();if(C&&C.map)C.map.getCanvasContainer().style.cursor=''}};
-X.tab=C=>{T.shade=C.LS.get('tshade')||T.shade;T.ci=C.LS.get('tci')||T.ci;const ct=C.LS.get('tct');if(ct!=null)T.contours=!!ct;
+X.ground=(lon,lat)=>T.dem?sample(T.dem,...ll2p(T.dem,lon,lat)):NaN;
+X.layers=(t,C)=>{vis(t==='terrain');try{window.SVC&&SVC.layers(t==='terrain',C)}catch(e){}if(t!=='terrain'){const k=$('keyT');if(k)k.remove();if(C&&C.map)C.map.getCanvasContainer().style.cursor=''}};
+X.tab=C=>{if(window.SVC&&!T.cvInit)T.cvInit=SVC.init(C.P).then(()=>{if(C.tab==='terrain'){panel(C);SVC.redraw(C)}});
+  T.shade=C.LS.get('tshade')||T.shade;T.ci=C.LS.get('tci')||T.ci;const ct=C.LS.get('tct');if(ct!=null)T.contours=!!ct;
   if(C.map){ensureLayers(C);C.map.setCamera({center:[C.lon,C.lat],zoom:16.6,type:'ease',duration:600})}
   panel(C);if(T.dem){paint(C)}else load(C)};
 })();
