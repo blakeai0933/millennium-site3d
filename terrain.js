@@ -131,7 +131,9 @@ function paint(C){const map=C.map,d=T.dem;if(!map||!d||!window.atlas)return;ensu
     if(!L.img){L.img=new atlas.layer.ImageLayer(o,'trImg');map.layers.add(L.img,map.layers.getLayerById('trCt')?'trCt':undefined)}else L.img.setOptions(o)}
   if(!d.ct||d.ctFor!==T.ci){const [pc,pr]=ll2p(d,C.lon,C.lat),hp=CT_HALF/(d.g/FT),bx=[Math.max(0,Math.floor(pr-hp)),Math.min(d.h-1,Math.ceil(pr+hp)),Math.max(0,Math.floor(pc-hp)),Math.min(d.w-1,Math.ceil(pc+hp))];
     let mn=1e9,mxv=-1e9;for(let r=bx[0];r<=bx[1];r++)for(let c=bx[2];c<=bx[3];c++){const v=d.z[r*d.w+c];if(v<mn)mn=v;if(v>mxv)mxv=v}
-    d.step=T.ci==='auto'?interval(mxv-mn):+T.ci;if((mxv-mn)/d.step>250)d.step=Math.ceil((mxv-mn)/250); // keep the line count sane
+    // auto: fine enough to read the grade change on the site itself, coarse enough that steep ground nearby doesn't turn solid
+    const ring=stats(d,C,+(C.LS.get('reach')||C.P.r||150)),nice=v=>[1,2,5,10,20,50].find(s=>s>=v)||50;
+    d.step=T.ci==='auto'?nice(Math.max(interval(ring.mx-ring.mn),(mxv-mn)/60)):+T.ci;if((mxv-mn)/d.step>250)d.step=nice((mxv-mn)/250); // keep the line count sane
     d.ct=contours(d,d.step,bx);d.ctFor=T.ci}
   L.src.clear();L.src.add(d.ct.lines.map(o=>new atlas.data.Feature(new atlas.data.LineString(o.line.map(([c,r])=>p2ll(d,c,r))),{el:Math.round(o.lv),ix:Math.round(o.lv/d.step)%5===0})));
   vis(C.tab==='terrain');key(C)}
