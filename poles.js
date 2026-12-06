@@ -81,12 +81,14 @@ function merge(feats){const touched=new Set();
   const t=[...touched];S.live={found:t.length,mapped:t.filter(o=>o[9].src.length>1).length,photoOnly:t.filter(o=>o[9].src.length===1).length}}
 
 // fold the LiDAR measurement in
-function fuse(res){const R=res.R-6,U=res.poles.filter(q=>q.util),O=res.poles.filter(q=>!q.util),used=new Set(),drop={light:0,gone:0};
+function fuse(res){if((res.den||0)<8){S.lidar=null;S.lidarNote=`the public LiDAR here (${new Date(res.src.to).getUTCFullYear()}, about ${res.den||0} points per square metre) is too sparse to measure wires`;return}
+  const R=res.R-6,U=res.poles.filter(q=>q.util),O=res.poles.filter(q=>!q.util),used=new Set(),drop={light:0,gone:0,hid:0};
   P.pw.p=P.pw.p.filter(o=>!(o[9].src.length===1&&o[9].src[0]==='L'));
-  P.pw.p.forEach(o=>{const m=o[9];delete m.weak;m.src=m.src.filter(s=>s!=='L');if(o[2]!=='p'||Math.hypot(o[0],o[1])>R)return;
+  P.pw.p.forEach(o=>{const m=o[9];delete m.weak;delete m.hid;m.src=m.src.filter(s=>s!=='L');if(o[2]!=='p'||Math.hypot(o[0],o[1])>R)return;
     const hit=U.map(q=>[q,Math.hypot(q.x-o[0],q.y-o[1])]).filter(h=>h[1]<=9&&!used.has(h[0])).sort((a,b)=>a[1]-b[1])[0];
     if(hit){const q=hit[0];used.add(q);o[0]=q.x;o[1]=q.y;m.src.push('L');Object.assign(m,{top:q.top,lv:q.lv,gz:q.g,dir:q.dir});return}
     const lamp=O.map(q=>[q,Math.hypot(q.x-o[0],q.y-o[1])]).filter(h=>h[1]<=7).sort((a,b)=>a[1]-b[1])[0];
+    if(!lamp&&SVLIDAR.blindAt(res,o[0],o[1])){m.hid=1;drop.hid++;return}
     if(lamp){m.weak='light';m.top=lamp[0].top;m.gz=lamp[0].g;o[0]=lamp[0].x;o[1]=lamp[0].y;drop.light++}else{m.weak='gone';drop.gone++}});
   U.filter(q=>!used.has(q)).forEach(q=>P.pw.p.push([q.x,q.y,'p','',0,0,'','','L',{src:['L'],top:q.top,lv:q.lv,gz:q.g,dir:q.dir}]));
   P.pw.l=P.pw.l.filter(l=>l[2]!=='L');

@@ -48,6 +48,8 @@ async function fetchPoints(lat,lon,R,prog){
     done+=bufs.length;prog&&prog(done/nodes.length);await new Promise(r=>setTimeout(r,0))}
   return {n,x:px.subarray(0,n),y:py.subarray(0,n),z:pz.subarray(0,n),c:pc.subarray(0,n),r:pr.subarray(0,n),R,src:{name:src.name,from:src.from,to:src.to,ql:src.ql},bytes,tiles:nodes.length}}
 X.fetchPoints=fetchPoints;
+// was this spot (metres from the pin) hidden from the survey by a roof or heavy canopy?
+X.blindAt=(res,x,y)=>{if(!res||!res.blind)return false;const bx=Math.floor((x+res.R)/4),by=Math.floor((y+res.R)/4);if(bx<0||by<0||bx>=res.nb||by>=res.nb)return true;const k=by*res.nb+bx;return !!(atob(res.blind).charCodeAt(k>>3)>>(k&7)&1)};
 
 // measured once per site and browser, then kept for 30 days (the download is about 15 MB)
 // ---- measuring poles and wires from the returns ----
@@ -165,11 +167,14 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   runs.length=0;runs.push(...kept);
   poles.forEach(p=>{if(p.util&&!runs.some(r=>r.pts.some(q=>(q[0]-p.x)**2+(q[1]-p.y)**2<=9)))p.util=false});
   const g0=gAt(0,0),r1=v=>Math.round(v*10)/10;
-  return {R,src:raw.src,n:raw.n,den:Math.round(raw.n/(4*R*R)),g0:r1(g0),
+  // where the survey could not see the ground well (under roofs and heavy canopy), on a 4 m grid, packed as bits
+  const NB=Math.ceil(W/4),bits=new Uint8Array(Math.ceil(NB*NB/8));
+  for(let by=0;by<NB;by++)for(let bx=0;bx<NB;bx++){let t=0,b=0;for(let Y=by*4;Y<Math.min(W,by*4+4);Y++)for(let Xc=bx*4;Xc<Math.min(W,bx*4+4);Xc++){t++;if(bm[Y*W+Xc]||gn[Y*W+Xc]===0)b++}if(b>=.5*t){const k=by*NB+bx;bits[k>>3]|=1<<(k&7)}}
+  return {R,src:raw.src,n:raw.n,den:Math.round(raw.n/(4*R*R)),nb:NB,blind:btoa(String.fromCharCode(...bits)),g0:r1(g0),
     poles:poles.map(p=>({x:r1(p.x),y:r1(p.y),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]),r1(q[1]),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar6-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
+X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar7-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat,+lon,R,p=>{X.pct=p;emit()});X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
