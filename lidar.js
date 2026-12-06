@@ -217,12 +217,12 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
       if(lo<-.45&&hi>.45&&across<.2*along){p.arm=1;p.dir=[-uy,ux];break}} // wires run square to the crossarm
     p.lv=lv.map(q=>q[0]);if(!p.lv.some(v=>p.top-v<1.2))p.lv.push(p.top);p.lv.sort((a,b)=>b-a);
     p.util=!p.wk&&(p.att.length>0||p.arm===1)});
-  // poles stand in rows: a shaft on the line through two measured utility poles (within 4 ft of it, of about the same height,
+  // poles stand in rows: a shaft on the line through two measured utility poles (within 4 ft of it, all three within 8 ft of each other in height,
   // between them or up to 200 ft beyond) is the next pole in that row, even when trees crowd it or hide its crossarm.
   for(let pass=0;pass<3;pass++){const U=poles.filter(p=>p.util);
     poles.forEach(c=>{if(c.util)return;for(let i=0;i<U.length&&!c.util;i++)for(let j=i+1;j<U.length;j++){const a=U[i],b=U[j],d=Math.hypot(b.x-a.x,b.y-a.y);if(d<15||d>130)continue;
         const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d,t=(c.x-a.x)*ux+(c.y-a.y)*uy;if(t<-60||t>d+60||Math.abs(t)<8||Math.abs(t-d)<8)continue;
-        if(Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)>(t>0&&t<d?1.6:1.2)||Math.abs(c.top-(a.top+b.top)/2)>3)continue;c.util=true;c.row=1;if(!c.dir)c.dir=[ux,uy];break}})}
+        if(Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)>(t>0&&t<d?1.6:1.2)||Math.abs(c.top-a.top)>2.5||Math.abs(c.top-b.top)>2.5)continue;c.util=true;c.row=1;if(!c.dir)c.dir=[ux,uy];break}})}
   for(let i=poles.length-1;i>=0;i--)if(poles[i].wk&&!poles[i].util)poles.splice(i,1);
   const pin=raw.pin||[0,0],ox=-pin[0],oy=-pin[1],g0=gAt(pin[0],pin[1]),r1=v=>Math.round(v*10)/10;
   // where the survey could not see the ground well (under roofs and heavy canopy), on a 4 m grid, packed as bits
@@ -232,7 +232,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,arm:p.arm?1:0,row:p.row?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar12-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
+X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar13-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat+A.cy/111320,+lon+A.cx/111320/Math.cos(lat*RAD),A.R,p=>{X.pct=p;emit()});raw.pin=[-A.cx,-A.cy];X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
