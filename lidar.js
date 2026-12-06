@@ -54,7 +54,10 @@ X.fetchPoints=fetchPoints;
 X.spans=(U,runs)=>{const out=[],wireNear=(px,py)=>runs.some(r=>r.pts.some(q=>(q[0]-px)**2+(q[1]-py)**2<=9));
   for(let i=0;i<U.length;i++)for(let j=i+1;j<U.length;j++){const a=U[i],b=U[j],d=Math.hypot(b.x-a.x,b.y-a.y);if(d<12||d>85)continue;const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d;
     if(U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return t>3&&t<d-3&&Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<2.5}))continue;
-    const row=Math.abs(a.top-b.top)<=5&&U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<1.6&&t>-95&&t<d+95&&Math.abs(c.top-a.top)<=5});
+    // a row is four or more poles of one height class on one line; three count only when the crossarms also point along it
+    // (three poles line up by chance often enough once a block has twenty of them)
+    const rowN=Math.abs(a.top-b.top)>3?0:U.filter(c=>{const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<1.6&&t>-200&&t<d+200&&Math.abs(c.top-a.top)<=3&&Math.abs(c.top-b.top)<=3}).length;
+    const al=p=>!p.dir||Math.abs(p.dir[0]*ux+p.dir[1]*uy)>.94,row=rowN>=4||(rowN===3&&(a.dir||b.dir)&&al(a)&&al(b));
     const sq=d<=60&&Math.abs(a.top-b.top)<=3&&a.dir&&b.dir&&Math.abs(a.dir[0]*ux+a.dir[1]*uy)>.9&&Math.abs(b.dir[0]*ux+b.dir[1]*uy)>.9;
     let ok=0,nn=0;for(let t=.1;t<1;t+=.1){nn++;if(wireNear(a.x+t*d*ux,a.y+t*d*uy))ok++}
     if(!(row||(sq&&ok>=.2*nn)||ok>=.5*nn))continue; // crossarms square to the line count only with some wire seen along it
