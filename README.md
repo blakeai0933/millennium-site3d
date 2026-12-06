@@ -28,6 +28,8 @@ Underground utilities (`utilities.js`), on the Terrain tab, no civil set needed:
 
 - Street photos: Mapillary detections within about 1,000 ft of fire hydrants, manholes, catch basins, water valves and junction / pull boxes (needs `MAPILLARY_TOKEN`).
 - LA County: one `identify` call to Public Works `sdn_style1` for storm drains, laterals, catch basins, maintenance holes, County CSMD sewers and Sanitation District trunk sewers, with size, material, owner and as-built drawing number.
+- Orange County: OC Public Works storm drains and channels plus Irvine, City of Orange and Newport Beach storm drains, from the Irvine Ranch Water District's public Storm Drain Mapplet feature service (about 2020).
+- San Diego County: SANDAG/SanGIS hosted layers for the City of San Diego (storm drains and structures, sewer mains and manholes with rim/invert/depth, water mains, hydrants) and County of San Diego wastewater mains and manholes.
 - The panel lists the nearest of each, flags storm drains 48 in. and larger within 300 ft and anything inside the crane reach + 20 ft ring, and says plainly that water, gas, power and telecom pipe maps are not public (811 / the utilities' own maps).
 
 Civil model (`civil.js`), on the Terrain tab:
