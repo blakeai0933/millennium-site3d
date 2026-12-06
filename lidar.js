@@ -145,6 +145,8 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
         let sx=0,sy=0,sm=0;around(ax,ay,.5,i=>{if(h[i]>=2&&h[i]<wh-.5){sx+=x[i];sy+=y[i];sm++}});ax=sx/sm;ay=sy/sm;[oc,m,nb]=occAt(ax,ay,wh);if(oc<Math.min(5,nb-1))continue;
         // thin: the same test 1.2 m and 1.8 m to either side of the wire finds little
         let side=0;for(const d of [-1.8,-1.2,1.2,1.8])side=Math.max(side,occAt(ax+d*r.uy,ay-d*r.ux,wh)[0]);if(side>oc-2||m<8)continue;
+        // and not a wall: the same test 1.5 m and 2.5 m along the wire finds only the wire levels, not a continuous face
+        let along=0;for(const d of [-2.5,-1.5,1.5,2.5])along=Math.max(along,occAt(ax+d*r.ux,ay+d*r.uy,wh)[0]);if(along>oc-2)continue;
         let top=wh;around(ax,ay,.6,i=>{if(h[i]>top&&h[i]<=wh+3)top=h[i]});hits.push({x:ax,y:ay,top,inner:m,oc,ratio:99})}}}
     hits.sort((a,b)=>b.oc-a.oc||b.inner-a.inner);const keep=[];for(const p of hits)if(!keep.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<64))keep.push(p);cand2.push(...keep)});
   cand2.sort((a,b)=>b.inner-a.inner);for(const p of cand2){const near=poles.find(q=>(q.x-p.x)**2+(q.y-p.y)**2<4);if(near){near.top=Math.max(near.top,p.top);continue}p.g=gAt(p.x,p.y);poles.push(p)}
@@ -156,12 +158,17 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     const lv=[];for(let b=1;b<119;b++){const v=hist[b]+hist[b+1];if(v>=6&&hist[b]>=hist[b-1]&&hist[b]>=hist[b+1]){const hh=(b+.5)*.4;if(!lv.length||hh-lv[lv.length-1][0]>=1){lv.push([hh,v])}else if(v>lv[lv.length-1][1])lv[lv.length-1]=[hh,v]}}
     p.lv=lv.sort((a,b)=>b[1]-a[1]).slice(0,5).map(a=>a[0]).sort((a,b)=>b-a);
     let bd=1e9;runs.forEach(r=>r.pts.forEach(q=>{const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;p.dir=[r.ux,r.uy]}}))});
+  // a line of returns that hugs a roof edge and has no pole on it is an eave or parapet, not a wire
+  const UP=poles.filter(p=>p.util),kept=runs.filter(r=>{let e=0;r.pts.forEach(q=>{if(solid(q[0],q[1]))e++});if(e<=.5*r.pts.length)return true;
+    return UP.some(p=>r.pts.some(q=>(q[0]-p.x)**2+(q[1]-p.y)**2<=9))});
+  runs.length=0;runs.push(...kept);
+  poles.forEach(p=>{if(p.util&&!runs.some(r=>r.pts.some(q=>(q[0]-p.x)**2+(q[1]-p.y)**2<=9)))p.util=false});
   const g0=gAt(0,0),r1=v=>Math.round(v*10)/10;
   return {R,src:raw.src,n:raw.n,den:Math.round(raw.n/(4*R*R)),g0:r1(g0),
     poles:poles.map(p=>({x:r1(p.x),y:r1(p.y),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]),r1(q[1]),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar4-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
+X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar5-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat,+lon,R,p=>{X.pct=p;emit()});X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
