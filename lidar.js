@@ -144,7 +144,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   let Q=Object.keys(cell).map(Number).sort((p,q)=>p-q).map(k=>cell[k]);Q.forEach(q=>{q.x/=q.m;q.y/=q.m});
   const bk=q=>Math.floor((q.x+R)/8)+','+Math.floor((q.y+R)/8);
   const runs=[];let seed=12345;const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
-  for(let guard=0;guard<160&&Q.length>12;guard++){let best=null;
+  for(let guard=0;guard<(raw.maxLines||450)&&Q.length>12;guard++){let best=null;
     const B={};Q.forEach(q=>(B[bk(q)]=B[bk(q)]||[]).push(q));
     for(let it=0;it<900;it++){const a=Q[Math.floor(rnd()*Q.length)],bx=Math.floor((a.x+R)/8)+Math.floor(rnd()*5)-2,by=Math.floor((a.y+R)/8)+Math.floor(rnd()*5)-2,nb=B[bx+','+by];if(!nb)continue;
       const b=nb[Math.floor(rnd()*nb.length)],L=Math.hypot(b.x-a.x,b.y-a.y);if(L<5)continue;
@@ -237,7 +237,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,arm:p.arm?1:0,row:p.row?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar16-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
+X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar17-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat+A.cy/111320,+lon+A.cx/111320/Math.cos(lat*RAD),A.R,p=>{X.pct=p;emit()});raw.pin=[-A.cx,-A.cy];X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
