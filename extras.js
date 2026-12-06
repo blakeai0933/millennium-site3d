@@ -266,6 +266,7 @@ window.initStreet=async(P,C)=>{if(ST){ST.resize();ST.look();return}
         let r=null;if(look){try{r=await svc.getPanorama({location:{lat:look.lat,lng:look.lon},radius:80,preference:'nearest',sources:['outdoor']});look.done=true}catch(e){look.far=true;look.done=true}}
         r=r||await svc.getPanorama({location:{lat,lng:lon},radius:250,preference:'nearest',sources:['outdoor']});const loc=r.data.location,to=look&&!look.far?look:{lat,lon};
         pano=new sv.StreetViewPanorama($('stg'),{pano:loc.pano,pov:{heading:bearing(loc.latLng.lat(),loc.latLng.lng(),to.lat,to.lon),pitch:to===look?pitchTo(miles(loc.latLng.lat(),loc.latLng.lng(),to.lat,to.lon)*1609.34):3},zoom:0,addressControl:false,motionTracking:false,motionTrackingControl:false,fullscreenControl:true,showRoadLabels:true});
+        window.SVPANO={pano};Promise.resolve(window.SVPANOMARK&&window.SVPANOMARK()).catch(()=>{});
         tell(r.data);let timer=0;pano.addListener('pano_changed',()=>{clearTimeout(timer);timer=setTimeout(()=>svc.getPanorama({pano:pano.getPano()}).then(x=>tell(x.data)).catch(()=>{}),400)});
         ST.tell=()=>svc.getPanorama({pano:pano.getPano()}).then(x=>tell(x.data)).catch(()=>{})})();
       await gReady;

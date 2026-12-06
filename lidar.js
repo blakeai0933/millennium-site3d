@@ -49,9 +49,10 @@ async function fetchPoints(lat,lon,R,prog){
   return {n,x:px.subarray(0,n),y:py.subarray(0,n),z:pz.subarray(0,n),c:pc.subarray(0,n),r:pr.subarray(0,n),R,src:{name:src.name,from:src.from,to:src.to,ql:src.ql},bytes,tiles:nodes.length}}
 X.fetchPoints=fetchPoints;
 // was this spot (metres from the pin) hidden from the survey by a roof or heavy canopy?
-X.blindAt=(res,x,y)=>{if(!res||!res.blind)return false;const bx=Math.floor((x+res.R)/4),by=Math.floor((y+res.R)/4);if(bx<0||by<0||bx>=res.nb||by>=res.nb)return true;const k=by*res.nb+bx;return !!(atob(res.blind).charCodeAt(k>>3)>>(k&7)&1)};
+X.blindAt=(res,x,y)=>{if(!res||!res.blind)return false;const bx=Math.floor((x-(res.ox||0)+res.R)/4),by=Math.floor((y-(res.oy||0)+res.R)/4);if(bx<0||by<0||bx>=res.nb||by>=res.nb)return true;const k=by*res.nb+bx;return !!(atob(res.blind).charCodeAt(k>>3)>>(k&7)&1)};
 
-// measured once per site and browser, then kept for 30 days (the download is about 15 MB)
+// measured once per site and browser, then kept for 30 days (the download is 15 to 50 MB).
+// area = {cx, cy, R}: the square to survey, centred cx/cy metres east/north of the pin, R metres from centre to edge.
 // ---- measuring poles and wires from the returns ----
 // raw: {n,x,y,z,c,R} with x east / y north in metres from the pin, z elevation (m), c LAS class (2 = ground)
 X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floor(v+R);return k<0?0:k>=W?W-1:k};
@@ -80,23 +81,21 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   const around=(px,py,r,fn)=>{const x0=c2(px-r),x1=c2(px+r),y0=c2(py-r),y1=c2(py+r),r2=r*r;
     for(let Y=y0;Y<=y1;Y++)for(let k=Y*W2+x0,e=Y*W2+x1;k<=e;k++)for(let j=cnt[k];j<cnt[k+1];j++){const i=ord[j],d=(x[i]-px)**2+(y[i]-py)**2;if(d<=r2)fn(i,d)}};
 
-  // --- poles: a thin vertical string of returns with clear air around its shaft ---
+  // --- poles: a thin vertical string of returns (often only one or two per metre of height) with clear air around its shaft.
+  // Read column by column: returns within 0.4 m of an axis must appear at 6 or more different metres of height between 2 and 12 m,
+  // and the ring 0.9 to 2 m around the lower shaft must hold fewer returns than the column itself. A wall fails the ring test
+  // (the wall carries on beside it), a tree fails it (foliage all round), a roof never fills the column.
+  const col=(px,py)=>{const bins=new Uint8Array(13),hs=[];let sx=0,sy=0;around(px,py,.4,i=>{const hh=h[i];if(hh<1.5)return;hs.push(hh);if(hh<12)bins[Math.floor(hh)]=1;sx+=x[i];sy+=y[i]});
+    let o=0;for(let b=2;b<12;b++)o+=bins[b];return {o,m:hs.length,sx,sy,hs}};
   const cand=[];
-  for(let Y=1;Y<W2-1;Y++)for(let Xc=1;Xc<W2-1;Xc++){const k=Y*W2+Xc;let m=0;for(let j=cnt[k];j<cnt[k+1];j++){const hh=h[ord[j]];if(hh>=2&&hh<=5)m++}
-    if(m<2)continue;let ax=(Xc+.5)/2-R,ay=(Y+.5)/2-R;if(solid(ax,ay))continue;
-    for(let it=0;it<2;it++){let sx=0,sy=0,sm=0;around(ax,ay,.6,i=>{if(h[i]>=2&&h[i]<=5.5){sx+=x[i];sy+=y[i];sm++}});if(sm){ax=sx/sm;ay=sy/sm}}
-    const hs=[];around(ax,ay,.45,i=>hs.push(h[i]));hs.sort((a,b)=>a-b);
-    let top=0,started=false;for(const v of hs){if(!started){if(v<=3.5){started=true;top=v}}else if(v-top<=2.5)top=v;else break}
-    if(top<5.5)continue;const hi=Math.max(4,top-2);
-    let inner=0,ann=0,rr=0;const bins=new Uint8Array(40);
-    around(ax,ay,1.6,(i,d)=>{const hh=h[i];if(hh<2||hh>hi)return;if(d<=.2025){inner++;rr+=d;bins[Math.floor((hh-2)/1.5)]=1}else if(d>=.49)ann++});
-    const nb=Math.max(1,Math.ceil((hi-2)/1.5));let occ=0;for(let b=0;b<nb;b++)occ+=bins[b];
-    if(inner<4||occ/nb<.6||Math.sqrt(rr/inner)>.3)continue;
-    const ratio=(inner/.64)/(ann/6.5+.15);if(ratio<4)continue;
-    cand.push({x:ax,y:ay,top,inner,ratio})}
-  cand.sort((a,b)=>b.inner-a.inner);const poles=[],cand2=[];
-  for(const p of cand)if(!poles.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<4))poles.push(p);
-  poles.forEach(p=>{let t=p.top;around(p.x,p.y,.6,i=>{if(h[i]>t&&h[i]-p.top<=2.5)t=h[i]});p.top=t;p.g=gAt(p.x,p.y)});
+  for(let Y=1;Y<W2-1;Y++)for(let Xc=1;Xc<W2-1;Xc++){const k=Y*W2+Xc;if(cnt[k+1]===cnt[k])continue;
+    let ax=(Xc+.5)/2-R,ay=(Y+.5)/2-R,c=col(ax,ay);if(c.o<5)continue;ax=c.sx/c.m;ay=c.sy/c.m;c=col(ax,ay);if(c.o<6)continue;
+    c.hs.sort((p,q)=>p-q);let top=c.hs[0];for(const v of c.hs){if(v-top<=4)top=v;else break}if(top<6)continue;
+    const lim=Math.min(top,9);let ring=0;around(ax,ay,2,(i,d)=>{const hh=h[i];if(hh>=2&&hh<=lim&&d>=.81)ring++});
+    if(ring>c.m)continue;cand.push({x:ax,y:ay,top,inner:c.m,ring})}
+  cand.sort((p,q)=>q.inner-p.inner);const poles=[],cand2=[];
+  for(const p of cand)if(!poles.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<2.25))poles.push(p);
+  poles.forEach(p=>{p.g=gAt(p.x,p.y)});
 
   // --- wires: sparse returns hanging over open ground that line up, at a steady height ---
   const cell={};let nq=0;
@@ -153,31 +152,47 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
         let top=wh;around(ax,ay,.6,i=>{if(h[i]>top&&h[i]<=wh+3)top=h[i]});hits.push({x:ax,y:ay,top,inner:m,oc,ratio:99})}}}
     hits.sort((a,b)=>b.oc-a.oc||b.inner-a.inner);const keep=[];for(const p of hits)if(!keep.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<64))keep.push(p);cand2.push(...keep)});
   cand2.sort((a,b)=>b.inner-a.inner);for(const p of cand2){const near=poles.find(q=>(q.x-p.x)**2+(q.y-p.y)**2<4);if(near){near.top=Math.max(near.top,p.top);continue}p.g=gAt(p.x,p.y);poles.push(p)}
-  // a pole that wires come to is a utility pole; one that stands alone is a light, signal or flag pole (or a palm)
-  poles.forEach(p=>{p.att=[];runs.forEach(r=>{let bd=6.25,bh=0;for(const q of r.pts){const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;bh=q[3]}}if(bh&&bh<=p.top+1.5)p.att.push(bh)});p.att.sort((a,b)=>b-a);p.util=p.att.length>0;
-    if(!p.util)return;
-    // levels on the pole: heights where returns bunch up within 1.5 m of the shaft (crossarms, wire attachments, transformers)
-    const hist=new Uint16Array(120);around(p.x,p.y,1.5,(i,d)=>{if(d>=.09&&h[i]>=4&&h[i]<=p.top+.3)hist[Math.floor(h[i]/.4)]++});
-    const lv=[];for(let b=1;b<119;b++){const v=hist[b]+hist[b+1];if(v>=6&&hist[b]>=hist[b-1]&&hist[b]>=hist[b+1]){const hh=(b+.5)*.4;if(!lv.length||hh-lv[lv.length-1][0]>=1){lv.push([hh,v])}else if(v>lv[lv.length-1][1])lv[lv.length-1]=[hh,v]}}
-    p.lv=lv.sort((a,b)=>b[1]-a[1]).slice(0,5).map(a=>a[0]).sort((a,b)=>b-a);
-    let bd=1e9;runs.forEach(r=>r.pts.forEach(q=>{const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;p.dir=[r.ux,r.uy]}}))});
   // a line of returns that hugs a roof edge and has no pole on it is an eave or parapet, not a wire
-  const UP=poles.filter(p=>p.util),kept=runs.filter(r=>{let e=0;r.pts.forEach(q=>{if(solid(q[0],q[1]))e++});if(e<=.5*r.pts.length)return true;
-    return UP.some(p=>r.pts.some(q=>(q[0]-p.x)**2+(q[1]-p.y)**2<=9))});
-  runs.length=0;runs.push(...kept);
-  poles.forEach(p=>{if(p.util&&!runs.some(r=>r.pts.some(q=>(q[0]-p.x)**2+(q[1]-p.y)**2<=9)))p.util=false});
-  const g0=gAt(0,0),r1=v=>Math.round(v*10)/10;
+  {const kept=runs.filter(r=>{let e=0;r.pts.forEach(q=>{if(solid(q[0],q[1]))e++});if(e<=.5*r.pts.length)return true;
+    return poles.some(p=>r.pts.some(q=>(q[0]-p.x)**2+(q[1]-p.y)**2<=9))});runs.length=0;runs.push(...kept)}
+  // what hangs on each pole: heights where returns bunch up beside the shaft are crossarms, wire attachments or equipment.
+  // A pole is treated as a utility pole when wires were measured coming to it, when it carries a two-sided crossarm, or when it
+  // is 36 ft or taller (street lights and signals are shorter and carry a one-sided arm).
+  poles.forEach(p=>{p.att=[];runs.forEach(r=>{let bd=6.25,bh=0;for(const q of r.pts){const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;bh=q[3]}}if(bh&&bh<=p.top+1.5)p.att.push(bh)});
+    const hist=new Uint16Array(120),arm={};around(p.x,p.y,1.6,(i,d)=>{const hh=h[i];if(d<.1225||hh<4||hh>p.top+.4)return;const b=Math.floor(hh*2);hist[b]++;(arm[b]=arm[b]||[]).push(i)});
+    const pk=[];for(let b=8;b<118;b++){const v=hist[b]+hist[b+1];if(v>=5&&hist[b]>=hist[b-1]&&hist[b]>=hist[b+1])pk.push([(b+.5)/2,v,b])}
+    pk.sort((a,b)=>b[1]-a[1]);const lv=[];for(const q of pk){if(lv.length<4&&!lv.some(o=>Math.abs(o[0]-q[0])<1.2))lv.push(q)}
+    let two=false;p.dir=null;if(lv.length){const pts=[...(arm[lv[0][2]]||[]),...(arm[lv[0][2]+1]||[])];let sxx=0,sxy=0,syy=0;pts.forEach(i=>{const dx=x[i]-p.x,dy=y[i]-p.y;sxx+=dx*dx;sxy+=dx*dy;syy+=dy*dy});
+      const th=.5*Math.atan2(2*sxy,sxx-syy),ux=Math.cos(th),uy=Math.sin(th);let lo=0,hi=0;pts.forEach(i=>{const t=(x[i]-p.x)*ux+(y[i]-p.y)*uy;if(t<lo)lo=t;if(t>hi)hi=t});
+      two=pts.length>=8&&lo<-.45&&hi>.45;if(two)p.dir=[-uy,ux]} // wires run square to the crossarm
+    p.lv=lv.map(q=>q[0]);if(!p.lv.some(v=>p.top-v<1.2))p.lv.push(p.top);p.lv.sort((a,b)=>b-a);
+    p.util=p.att.length>0||two||p.top>=11});
+  // spans: neighbouring utility poles are joined when they stand in a row (a third pole on the same line), when their crossarms
+  // are square to the line between them, or when wire was measured along it. Each shared level becomes one span.
+  const U=poles.filter(p=>p.util),spans=[],wireNear=(px,py)=>runs.some(r=>r.pts.some(q=>(q[0]-px)**2+(q[1]-py)**2<=9));
+  for(let i=0;i<U.length;i++)for(let j=i+1;j<U.length;j++){const a=U[i],b=U[j],d=Math.hypot(b.x-a.x,b.y-a.y);if(d<12||d>85)continue;const ux=(b.x-a.x)/d,uy=(b.y-a.y)/d;
+    if(U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return t>3&&t<d-3&&Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<2.5}))continue; // another pole stands between
+    const row=U.some(c=>{if(c===a||c===b)return false;const t=(c.x-a.x)*ux+(c.y-a.y)*uy;return Math.abs((c.x-a.x)*uy-(c.y-a.y)*ux)<1.6&&t>-95&&t<d+95});
+    const sq=a.dir&&b.dir&&Math.abs(a.dir[0]*ux+a.dir[1]*uy)>.85&&Math.abs(b.dir[0]*ux+b.dir[1]*uy)>.85;
+    let ok=0,nn=0;for(let t=.1;t<1;t+=.1){nn++;if(wireNear(a.x+t*d*ux,a.y+t*d*uy))ok++}
+    if(!(row||sq||ok>=.5*nn))continue;
+    const L=[];a.lv.forEach(v=>{const u=b.lv.filter(w=>Math.abs(w-v)<=1.3).sort((p,q)=>Math.abs(p-v)-Math.abs(q-v))[0];if(u!=null&&!L.some(o=>o[1]===u))L.push([v,u])});
+    if(!L.length)L.push([a.top,b.top]);
+    L.forEach(([v,u],n)=>{const hm=(v+u)/2;if(runs.some(r=>Math.abs(r.h-hm)<1&&r.pts.some(q=>Math.abs((q[0]-a.x)*uy-(q[1]-a.y)*ux)<2.5&&(q[0]-a.x)*ux+(q[1]-a.y)*uy>d*.3&&(q[0]-a.x)*ux+(q[1]-a.y)*uy<d*.7)))return; // already measured
+      const za=a.g+v,zb=b.g+u,sag=Math.min(.8,d/50);spans.push({est:1,main:n===0?1:0,low:Math.min(...L.map(o=>Math.min(o[0],o[1]))),h:hm,len:d,pts:[[a.x,a.y,za,v],[(a.x+b.x)/2,(a.y+b.y)/2,(za+zb)/2-sag,hm-sag],[b.x,b.y,zb,u]]})});
+    if(!a.dir)a.dir=[ux,uy];if(!b.dir)b.dir=[ux,uy]}
+  const pin=raw.pin||[0,0],ox=-pin[0],oy=-pin[1],g0=gAt(pin[0],pin[1]),r1=v=>Math.round(v*10)/10;
   // where the survey could not see the ground well (under roofs and heavy canopy), on a 4 m grid, packed as bits
   const NB=Math.ceil(W/4),bits=new Uint8Array(Math.ceil(NB*NB/8));
   for(let by=0;by<NB;by++)for(let bx=0;bx<NB;bx++){let t=0,b=0;for(let Y=by*4;Y<Math.min(W,by*4+4);Y++)for(let Xc=bx*4;Xc<Math.min(W,bx*4+4);Xc++){t++;if(bm[Y*W+Xc]||gn[Y*W+Xc]===0)b++}if(b>=.5*t){const k=by*NB+bx;bits[k>>3]|=1<<(k&7)}}
-  return {R,src:raw.src,n:raw.n,den:Math.round(raw.n/(4*R*R)),nb:NB,blind:btoa(String.fromCharCode(...bits)),g0:r1(g0),
-    poles:poles.map(p=>({x:r1(p.x),y:r1(p.y),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
-    wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]),r1(q[1]),r1(q[2]-g0),r1(q[3])])}))}};
+  return {R,ox:r1(ox),oy:r1(oy),src:raw.src,n:raw.n,den:Math.round(raw.n/(4*R*R)),nb:NB,blind:btoa(String.fromCharCode(...bits)),g0:r1(g0),
+    poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
+    wires:[...runs,...spans].map(w=>({h:r1(w.h),len:Math.round(w.len),...(w.est?{est:1,main:w.main,low:r1(w.low)}:{}),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar7-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
+X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar8-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
-  try{const raw=await fetchPoints(+lat,+lon,R,p=>{X.pct=p;emit()});X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
+  try{const raw=await fetchPoints(+lat+A.cy/111320,+lon+A.cx/111320/Math.cos(lat*RAD),A.R,p=>{X.pct=p;emit()});raw.pin=[-A.cx,-A.cy];X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
   catch(e){X.state='err';X.note=String(e.message||e)}
   emit();return X.res})());
 })();

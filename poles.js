@@ -23,7 +23,6 @@ const AL1=4.5,AL2=3,AL3=6; // m: position allowance for one mapped source (15 ft
                             // repeat sightings of one pole are commonly 3 to 7 m apart)
 const AREA=300;     // m: how far from the pin live poles are kept
 const S=window.SVPOLES={state:'idle',note:'',spans:[],live:null,lidar:null};
-const TRUST=false; // LiDAR may add and sharpen poles, but until it is verified against street photos it never removes or demotes one
 const ALL=.6; // m: allowance for a pole measured in LiDAR (2 ft)
 let P=null,lat=0,lon=0,tok='',done=null;
 const r5=v=>Math.round(v*2)/2;
@@ -45,7 +44,7 @@ function dedupe(rows){const out=[];
   return out}
 
 // likely spans: a pole no mapped line reaches is joined to its nearest pole, and to a second one on its other side
-function infer(){const LR=TRUST&&S.lidar?S.lidar.R-6:0;const ps=P.pw.p.map((a,i)=>({i,x:a[0],y:a[1],k:a[2],w:a[9].weak})).filter(p=>p.k==='p'&&!p.w&&Math.hypot(p.x,p.y)<=260&&Math.hypot(p.x,p.y)>LR);
+function infer(){if(S.lidar)return [];const ps=P.pw.p.map((a,i)=>({i,x:a[0],y:a[1],k:a[2],w:a[9].weak})).filter(p=>p.k==='p'&&!p.w&&Math.hypot(p.x,p.y)<=260);
   const seen=new Set(),out=[];
   ps.filter(p=>lineDist(p.x,p.y)>SERVED).forEach(p=>{
     const nb=ps.filter(q=>q!==p).map(q=>({q,d:Math.hypot(q.x-p.x,q.y-p.y),a:Math.atan2(q.y-p.y,q.x-p.x)})).filter(o=>o.d>=SPAN[0]&&o.d<=SPAN[1]).sort((a,b)=>a.d-b.d);
@@ -81,34 +80,35 @@ function merge(feats){const touched=new Set();
   P.pw.p.forEach(o=>{o[0]=r5(o[0]);o[1]=r5(o[1])});
   const t=[...touched];S.live={found:t.length,mapped:t.filter(o=>o[9].src.length>1).length,photoOnly:t.filter(o=>o[9].src.length===1).length}}
 
-// fold the LiDAR measurement in
-function fuse(res){if((res.den||0)<8){S.lidar=null;S.lidarNote=`the public LiDAR here (${new Date(res.src.to).getUTCFullYear()}, about ${res.den||0} points per square metre) is too sparse to measure wires`;return}
-  const R=res.R-6,U=res.poles.filter(q=>q.util),O=res.poles.filter(q=>!q.util),used=new Set(),drop={light:0,gone:0,hid:0};
+// fold the LiDAR measurement in. LiDAR sharpens: a reported pole that matches a measured one takes its position, height and levels;
+// measured poles nobody reported are added. A reported pole LiDAR does not show as a utility pole is kept and still counted as
+// something to check (m.weak): 'light' when LiDAR shows a shorter pole with no crossarm there, 'gone' when it shows no pole.
+function fuse(res){if((res.den||0)<8){S.lidar=null;S.lidarNote=`the public LiDAR here (${new Date(res.src.to).getUTCFullYear()}, about ${res.den||0} points per square metre) is too sparse to measure poles`;return}
+  const inA=(x,y)=>Math.abs(x-(res.ox||0))<=res.R-6&&Math.abs(y-(res.oy||0))<=res.R-6,U=res.poles.filter(q=>q.util),O=res.poles.filter(q=>!q.util),used=new Set(),drop={light:0,gone:0};
   P.pw.p=P.pw.p.filter(o=>!(o[9].src.length===1&&o[9].src[0]==='L'));
-  P.pw.p.forEach(o=>{const m=o[9];delete m.weak;delete m.hid;m.src=m.src.filter(s=>s!=='L');if(o[2]!=='p'||Math.hypot(o[0],o[1])>R)return;
+  P.pw.p.forEach(o=>{const m=o[9];delete m.weak;delete m.hid;m.src=m.src.filter(s=>s!=='L');if(o[2]!=='p'||!inA(o[0],o[1]))return;
     const hit=U.map(q=>[q,Math.hypot(q.x-o[0],q.y-o[1])]).filter(h=>h[1]<=9&&!used.has(h[0])).sort((a,b)=>a[1]-b[1])[0];
     if(hit){const q=hit[0];used.add(q);o[0]=q.x;o[1]=q.y;m.src.push('L');Object.assign(m,{top:q.top,lv:q.lv,gz:q.g,dir:q.dir});return}
-    if(!TRUST)return;
+    if(U.some(q=>Math.hypot(q.x-o[0],q.y-o[1])<=9)){m.weak='dup';return} // a second report of a pole already matched
     const lamp=O.map(q=>[q,Math.hypot(q.x-o[0],q.y-o[1])]).filter(h=>h[1]<=7).sort((a,b)=>a[1]-b[1])[0];
-    if(!lamp&&SVLIDAR.blindAt(res,o[0],o[1])){m.hid=1;drop.hid++;return}
     if(lamp){m.weak='light';m.top=lamp[0].top;m.gz=lamp[0].g;o[0]=lamp[0].x;o[1]=lamp[0].y;drop.light++}else{m.weak='gone';drop.gone++}});
+  P.pw.p=P.pw.p.filter(o=>o[9].weak!=='dup');
   U.filter(q=>!used.has(q)).forEach(q=>P.pw.p.push([q.x,q.y,'p','',0,0,'','','L',{src:['L'],top:q.top,lv:q.lv,gz:q.g,dir:q.dir}]));
   P.pw.l=P.pw.l.filter(l=>l[2]!=='L');
-  res.wires.forEach(w=>P.pw.l.push([w.pts.map(q=>[q[0],q[1]]),0,'L',0,{h:w.h,z:w.pts.map(q=>q[2])}]));
-  // lower levels: where two measured poles joined by a measured wire both carry hardware at the same height, a span at that level
-  // runs between them even when trees hid it from the survey. Drawn in 3D only, as "level on both poles".
-  const LP=P.pw.p.filter(o=>o[9].src.includes('L')&&o[9].lv),near=(x,y)=>res.wires.some(w=>w.pts.some(q=>(q[0]-x)**2+(q[1]-y)**2<=9));
-  for(let i=0;i<LP.length;i++)for(let j=i+1;j<LP.length;j++){const a=LP[i],b=LP[j],d=Math.hypot(a[0]-b[0],a[1]-b[1]);if(d<15||d>80)continue;
-    let ok=0,n=0;for(let t=.1;t<1;t+=.1){n++;if(near(a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1])))ok++}if(ok<.6*n)continue;
-    if(LP.some(c=>c!==a&&c!==b&&Math.hypot(c[0]-a[0],c[1]-a[1])<d&&Math.hypot(c[0]-b[0],c[1]-b[1])<d&&segDist(c[0],c[1],a[0],a[1],b[0],b[1])<3))continue; // another pole stands between them
-    const top=Math.max(...res.wires.map(w=>w.h).filter(h=>Math.abs(h-a[9].lv[0])<1.2),0);
-    a[9].lv.forEach(v=>{if(top&&Math.abs(v-top)<1)return;const u=b[9].lv.find(x=>Math.abs(x-v)<=.9);if(u==null)return;const za=(a[9].gz||0)+v,zb=(b[9].gz||0)+u;
-      P.pw.l.push([[[a[0],a[1]],[(a[0]+b[0])/2,(a[1]+b[1])/2],[b[0],b[1]]],0,'L',0,{h:(v+u)/2,z:[za,(za+zb)/2-Math.min(.6,d/60),zb],est:1}])})}
-  S.lidar={R:res.R,from:res.src.from,to:res.src.to,poles:U.length,wires:res.wires.length,drop}}
+  res.wires.forEach(w=>P.pw.l.push([w.pts.map(q=>[q[0],q[1]]),0,'L',0,{h:w.h,z:w.pts.map(q=>q[2]),est:w.est?1:0,main:w.est?w.main:1,low:w.low||w.h}]));
+  S.lidar={R:res.R,from:res.src.from,to:res.src.to,poles:U.length,wires:res.wires.filter(w=>!w.est).length,spans:res.wires.filter(w=>w.est&&w.main).length,drop}}
+// the lot: the county parcel at (or nearest) the pin. The survey reaches 500 ft beyond its outermost points.
+async function lot(){try{const u=`https://public.gis.lacounty.gov/public/rest/services/LACounty_Cache/LACounty_Parcel/MapServer/0/query?geometry=${lon},${lat}&geometryType=esriGeometryPoint&inSR=4326&distance=35&units=esriSRUnit_Meter&spatialRel=esriSpatialRelIntersects&outFields=AIN,SitusAddress&returnGeometry=true&outSR=4326&f=json`;
+    const j=await (await fetch(u)).json(),F=(j.features||[]).map(f=>{const ring=(f.geometry.rings||[])[0]||[],pts=ring.map(q=>toXY(q[0],q[1]));let inside=false,dmin=1e9;
+      for(let i=0,k=pts.length-1;i<pts.length;k=i++){const [xi,yi]=pts[i],[xk,yk]=pts[k];if((yi>0)!==(yk>0)&&0<(xk-xi)*(0-yi)/(yk-yi)+xi)inside=!inside;dmin=Math.min(dmin,segDist(0,0,xi,yi,xk,yk))}
+      return {pts,d:inside?0:dmin,addr:(f.attributes||{}).SitusAddress||''}}).filter(f=>f.pts.length>3).sort((a,b)=>a.d-b.d);
+    if(!F.length)return null;const xs=F[0].pts.map(q=>q[0]),ys=F[0].pts.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+    if(x1-x0>400||y1-y0>400)return null;
+    return {ring:F[0].pts,addr:F[0].addr,cx:(x0+x1)/2,cy:(y0+y1)/2,R:Math.min(230,Math.max(x1-x0,y1-y0)/2+152.4)}}catch(e){return null}}
 S.init=(p,token)=>{P=p;lat=+p.lat;lon=+p.lon;tok=token||'';const pw=P.pw=P.pw||{};pw.l=Array.isArray(pw.l)?pw.l:[];pw.p=dedupe((Array.isArray(pw.p)?pw.p:[]).map(norm));refresh();return S};
 
 // ask Mapillary once per page for the poles it has spotted around the site
-const lidar=async()=>{if(!window.SVLIDAR)return;try{const res=await SVLIDAR.load(lat,lon,120);if(res){fuse(res);refresh()}else S.lidarNote=SVLIDAR.note||''}catch(e){S.lidarNote=String(e.message||e)}emit()};
+const lidar=async()=>{if(!window.SVLIDAR)return;try{const L=await lot();S.lot=L;emit();const res=await SVLIDAR.load(lat,lon,L?{cx:L.cx,cy:L.cy,R:L.R}:{cx:0,cy:0,R:200});if(res){fuse(res);refresh()}else S.lidarNote=SVLIDAR.note||''}catch(e){S.lidarNote=String(e.message||e)}emit()};
 S.load=()=>done||(done=(async()=>{const L=lidar();
   if(!tok){S.state='off';S.note='The street-photo pole check needs the Mapillary token (MAPILLARY_TOKEN in the site settings).';emit();await L;return}
   S.state='loading';emit();
@@ -126,8 +126,8 @@ S.load=()=>done||(done=(async()=>{const L=lidar();
 // what sits inside, or within its allowance of, the reach + 20 ft clearance
 S.summary=reach=>{const C=(reach+20)/FT;
   const all=P.pw.p.map((a,i)=>{const d=Math.hypot(a[0],a[1]);return {i,a,d,dft:Math.round(d*FT),inside:d<=C,edge:d>C&&d-a[9].al<=C}}),poles=all.filter(p=>!p.a[9].weak);
-  const lines=P.pw.l.filter(l=>l[2]!=='u'&&!(l[4]&&l[4].est)).map(l=>({q:l[2]==='q',L:l[2]==='L',h:(l[4]||{}).h,likely:!!l[3],kv:l[1]||0,near:ptsDist(0,0,l[0])})).filter(l=>l.near<=C);
-  return {C,weak:all.filter(p=>p.a[9].weak&&p.dft<=300),inW:lines.filter(l=>l.L),inP:poles.filter(p=>p.inside),edgeP:poles.filter(p=>p.edge),inL:lines.filter(l=>!l.q&&!l.L),inQ:lines.filter(l=>l.q),
+  const lines=P.pw.l.filter(l=>l[2]!=='u'&&!(l[4]&&l[4].est&&!l[4].main)).map(l=>({q:l[2]==='q',L:l[2]==='L',est:!!(l[4]&&l[4].est),h:(l[4]||{}).low||(l[4]||{}).h,likely:!!l[3],kv:l[1]||0,near:ptsDist(0,0,l[0])})).filter(l=>l.near<=C);
+  return {C,weak:all.filter(p=>p.a[9].weak&&p.dft<=300),weakIn:all.filter(p=>p.a[9].weak&&p.inside),inW:lines.filter(l=>l.L),inP:poles.filter(p=>p.inside),edgeP:poles.filter(p=>p.edge),inL:lines.filter(l=>!l.q&&!l.L),inQ:lines.filter(l=>l.q),
     inS:S.spans.filter(s=>segDist(0,0,s[0][0],s[0][1],s[1][0],s[1][1])<=C),
     review:poles.filter(p=>p.dft<=300||p.edge).sort((a,b)=>a.d-b.d)}};
 S.ll=a=>toLL(a[0],a[1]);
@@ -156,4 +156,12 @@ S.photos=async a=>{const m=a[9]||{};if(m.pics)return m.pics;if(!tok||!m.fid)retu
       return {id:String(p.id),t:+p.captured_at||0,la:+g[1],lo:+g[0],ang:+p.compass_angle,sm:https(p.thumb_256_url),lg:https(p.thumb_1024_url),poly:d?d.poly:[]}})
     .filter(p=>p.lg&&isFinite(p.la)&&isFinite(p.lo)).sort((x,y)=>tall(y.poly)-tall(x.poly)||y.t-x.t).slice(0,8);
   return m.pics};
+// Street View overlay: every measured pole gets a marker standing at its surveyed position, labelled with its height,
+// so the model can be checked against the photo: a marker should sit at the foot of the real pole.
+let marks=[];
+window.SVPANOMARK=async()=>{const G=window.SVPANO;if(!G||!G.pano||!P||!window.google)return;const {Marker}=await google.maps.importLibrary('marker'),{Point}=await google.maps.importLibrary('core');marks.forEach(m=>m.setMap(null));marks=[];
+  P.pw.p.forEach(a=>{const m=a[9]||{};if(!m.src||!m.src.includes('L'))return;const [lo,la]=toLL(a[0],a[1]);
+    marks.push(new Marker({position:{lat:la,lng:lo},map:G.pano,title:`Measured pole, ${Math.round((m.top||0)*FT)} ft tall`,label:{text:Math.round((m.top||0)*FT)+' ft',color:'#fff',fontSize:'12px',fontWeight:'700'},
+      icon:{path:'M -2 0 L -2 -46 L -9 -46 L -9 -50 L 9 -50 L 9 -46 L 2 -46 L 2 0 Z',fillColor:'#ff5a36',fillOpacity:.95,strokeColor:'#fff',strokeWeight:1.5,scale:1,labelOrigin:new Point(0,-60)}}))})};
+window.addEventListener('svpoles',()=>{Promise.resolve(window.SVPANOMARK()).catch(()=>{})});
 })();
