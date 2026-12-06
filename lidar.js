@@ -207,7 +207,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   for(let i=poles.length-1;i>=0;i--)if(onFac(poles[i].x,poles[i].y))poles.splice(i,1);
   // a line of returns that hugs a roof edge and has no pole on it is an eave or parapet, not a wire
   {const kept=runs.filter(r=>{let e=0;r.pts.forEach(q=>{if(solid(q[0],q[1]))e++});if(e<=.5*r.pts.length)return true;
-    return poles.some(p=>r.pts.some(q=>(q[0]-p.x)**2+(q[1]-p.y)**2<=9))});runs.length=0;runs.push(...kept)}
+    return poles.some(p=>!p.up&&r.pts.some(q=>(q[0]-p.x)**2+(q[1]-p.y)**2<=9))});runs.length=0;runs.push(...kept)}
   // what hangs on each pole: heights where returns bunch up beside the shaft are crossarms, wire attachments or equipment.
   // LiDAR alone calls it a utility pole only on hard evidence: a straight two-sided crossarm, or wire measured coming to it.
   // (A palm is also a thin tall shaft, but its crown is round, not a straight bar. Street lights carry a one-sided arm.)
@@ -235,7 +235,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     poles:poles.map(p=>({x:r1(p.x+ox),y:r1(p.y+oy),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,arm:p.arm?1:0,row:p.row?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
     wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]+ox),r1(q[1]+oy),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar14-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
+X.load=(lat,lon,area)=>job||(job=(async()=>{const A=area||{cx:0,cy:0,R:120},key=`site3d-lidar15-${(+lat).toFixed(5)},${(+lon).toFixed(5)},${Math.round(A.cx)},${Math.round(A.cy)},${Math.round(A.R)}`;
   try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
   X.state='loading';X.pct=0;emit();
   try{const raw=await fetchPoints(+lat+A.cy/111320,+lon+A.cx/111320/Math.cos(lat*RAD),A.R,p=>{X.pct=p;emit()});raw.pin=[-A.cx,-A.cy];X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
