@@ -99,6 +99,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     const k=c2(y[i])*W2+c2(x[i]);let hiN=0;for(let j=cnt[k];j<cnt[k+1];j++)if(h[ord[j]]>=2.5)hiN++;if(hiN>7)continue;
     const q=cell[k]||(cell[k]={x:0,y:0,m:0,ix:[]});q.x+=x[i];q.y+=y[i];q.m++;q.ix.push(i)}
   let Q=Object.values(cell);Q.forEach(q=>{q.x/=q.m;q.y/=q.m});
+  const QD=Q.map(q=>[q.x,q.y]);
   const bk=q=>Math.floor((q.x+R)/8)+','+Math.floor((q.y+R)/8);
   const runs=[];let seed=12345;const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
   for(let guard=0;guard<160&&Q.length>12;guard++){let best=null;
@@ -126,11 +127,7 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
         let tr=null,bd=.6;for(const T of tracks){const l=T[T.length-1];if(l.b===b||b-l.b>3)continue;const d=Math.abs(l.z-node.z);if(d<bd){bd=d;tr=T}}
         if(tr)tr.push(node);else tracks.push([node])}}});
     // a real wire holds a smooth height along its length and accounts for most of the returns near the line; a tree does neither
-    const smooth=T=>{const m=T.length,t0=T[0].t,A=[[0,0,0],[0,0,0],[0,0,0]],B=[0,0,0];T.forEach(p=>{const u=p.t-t0,v=[1,u,u*u];for(let i=0;i<3;i++){B[i]+=v[i]*p.z;for(let j=0;j<3;j++)A[i][j]+=v[i]*v[j]}});
-      for(let i=0;i<3;i++){let pv=i;for(let r=i+1;r<3;r++)if(Math.abs(A[r][i])>Math.abs(A[pv][i]))pv=r;[A[i],A[pv]]=[A[pv],A[i]];[B[i],B[pv]]=[B[pv],B[i]];if(Math.abs(A[i][i])<1e-9)return m<4;
-        for(let r=i+1;r<3;r++){const f=A[r][i]/A[i][i];B[r]-=f*B[i];for(let j=i;j<3;j++)A[r][j]-=f*A[i][j]}}
-      const q=[0,0,0];for(let i=2;i>=0;i--){let v=B[i];for(let j=i+1;j<3;j++)v-=A[i][j]*q[j];q[i]=v/A[i][i]}
-      let e=0;T.forEach(p=>{const u=p.t-t0;e+=(p.z-q[0]-q[1]*u-q[2]*u*u)**2});return Math.sqrt(e/m)<=.2};
+    const smooth=T=>{const d=[];for(let i=1;i<T.length-1;i++)d.push(Math.abs(T[i].z-(T[i-1].z+T[i+1].z)/2));d.sort((p,q)=>p-q);return !d.length||d[d.length>>1]<=.18};
     const good=tracks.filter(T=>T.length>=4&&T[T.length-1].t-T[0].t>=10&&T.length>=.6*(T[T.length-1].b-T[0].b+1)&&smooth(T));
     const tot=mine.reduce((a,q)=>a+q.m,0),used=good.reduce((a,T)=>a+T.reduce((s,p)=>s+p.m,0),0);
     if(used<.55*tot)continue;
@@ -154,13 +151,14 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
   cand2.sort((a,b)=>b.inner-a.inner);for(const p of cand2){const near=poles.find(q=>(q.x-p.x)**2+(q.y-p.y)**2<4);if(near){near.top=Math.max(near.top,p.top);continue}p.g=gAt(p.x,p.y);poles.push(p)}
   // a pole that wires come to is a utility pole; one that stands alone is a light, signal or flag pole (or a palm)
   poles.forEach(p=>{p.att=[];runs.forEach(r=>{let bd=6.25,bh=0;for(const q of r.pts){const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;bh=q[3]}}if(bh&&bh<=p.top+1.5)p.att.push(bh)});p.att.sort((a,b)=>b-a);p.util=p.att.length>0});
-  return {poles,wires:runs,R,src:raw.src,n:raw.n,gAt,h}};
+  return {poles,wires:runs,R,src:raw.src,n:raw.n,gAt,h,QD}};
 
 X.dbg=(cx=0,cy=0,span=240,S=560)=>{const r=X.res,raw=X.raw;let cv=document.getElementById('dbgc');if(!cv){cv=document.createElement('canvas');cv.id='dbgc';cv.style.cssText='position:fixed;left:0;top:0;z-index:99999;background:#111';document.body.appendChild(cv)}cv.width=cv.height=S;
  const g=cv.getContext('2d'),k=S/span,px=x=>(x-cx+span/2)*k,py=y=>S-(y-cy+span/2)*k;g.fillStyle='#111';g.fillRect(0,0,S,S);
  const img=g.getImageData(0,0,S,S),d=img.data;
  for(let i=0;i<raw.n;i++){const X_=Math.round(px(raw.x[i])),Y_=Math.round(py(raw.y[i]));if(X_<0||Y_<0||X_>=S||Y_>=S)continue;const hh=r.h[i],o=(Y_*S+X_)*4;if(raw.c[i]===2){if(d[o]<40){d[o]=d[o+1]=d[o+2]=38}}else{const v=Math.min(255,60+hh*8);if(v>d[o+1]){d[o]=hh>4?v*.4:v*.2;d[o+1]=v*.8;d[o+2]=hh<4?v:v*.3}}}
  g.putImageData(img,0,0);
+ if(X.showQ){g.fillStyle='#ff0';r.QD.forEach(q=>g.fillRect(px(q[0]),py(q[1]),1.5,1.5))}
  r.wires.forEach(w=>{g.strokeStyle=w.h>=8.5?'#ff3b30':w.h>=6.2?'#ffb020':'#4db8ff';g.lineWidth=2;g.beginPath();w.pts.forEach((p,i)=>i?g.lineTo(px(p[0]),py(p[1])):g.moveTo(px(p[0]),py(p[1])));g.stroke()});
  r.poles.forEach(p=>{g.strokeStyle=p.util?'#fff':'#f0f';g.lineWidth=2;g.beginPath();g.arc(px(p.x),py(p.y),p.util?7:4,0,7);g.stroke()});
  g.strokeStyle='#0ff';g.beginPath();g.arc(px(0),py(0),4,0,7);g.stroke();return 'ok'};
