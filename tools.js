@@ -64,7 +64,7 @@ async function ensureMap(){if(mapReady)return mapReady;
       authOptions:{authType:'subscriptionKey',subscriptionKey:MKEY}});
     await new Promise(res=>map.events.add('ready',res));
     map.controls.add([new atlas.control.ZoomControl(),new atlas.control.StyleControl({mapStyles:['satellite_road_labels','satellite','road','grayscale_dark']})],{position:'top-right'});
-    await Promise.all([['pole','#d9661f',0],['pole-amb','#f2b01e',0],['pole-red','#e0312b',0],['tower','#a3361a',1],['tower-red','#e0312b',1]].map(([id,c,t])=>map.imageSprite.add(id,POLEICON(c,t)).catch(()=>{})));
+    await Promise.all([['pole','#d9661f',0],['pole-amb','#f2b01e',0],['pole-red','#e0312b',0],['pole-weak','#7d8a95',0],['tower','#a3361a',1],['tower-red','#e0312b',1]].map(([id,c,t])=>map.imageSprite.add(id,POLEICON(c,t)).catch(()=>{})));
     src=new atlas.source.DataSource();map.sources.add(src);
     routeSrc=new atlas.source.DataSource('route');map.sources.add(routeSrc);
     map.layers.add([
@@ -75,9 +75,12 @@ async function ensureMap(){if(mapReady)return mapReady;
       new atlas.layer.LineLayer(src,null,{filter:['==',['get','k'],'qline'],strokeColor:['case',['get','bad'],'#e0312b',['get','lk'],'#ffcf33','#8a97a3'],strokeWidth:2,strokeDashArray:[4,3]}),
       new atlas.layer.LineLayer(src,'siteSpans',{filter:['==',['get','k'],'span'],strokeColor:['case',['get','bad'],'#f2b01e','#e6edf2'],strokeWidth:['case',['get','bad'],2.4,1.6],strokeDashArray:[1,2]}),
       new atlas.layer.LineLayer(src,null,{filter:['==',['get','k'],'line'],strokeColor:['case',['get','bad'],'#e0312b',['>=',['get','kv'],60],'#f07a1a','#ffcf33'],strokeWidth:['case',['get','bad'],3,2]}),
+      new atlas.layer.LineLayer(src,null,{filter:['==',['get','k'],'wire'],strokeColor:'#101820',strokeWidth:['case',['get','bad'],7,5]}),
+      new atlas.layer.LineLayer(src,'siteWires',{filter:['==',['get','k'],'wire'],strokeColor:['case',['>=',['get','h'],8.5],'#ff5a36',['>=',['get','h'],6.2],'#ffb020','#4db8ff'],strokeWidth:['case',['get','bad'],4.5,3]}),
+      new atlas.layer.SymbolLayer(src,null,{filter:['==',['get','k'],'wire'],minZoom:17.5,placement:'line',textOptions:{textField:['get','lab'],placement:'line',color:'#ffffff',haloColor:'#000000',haloWidth:1.6,size:11,offset:[0,-0.9]}}),
       new atlas.layer.LineLayer(src,'siteAllow2',{filter:['all',['==',['get','k'],'allow'],['get','two']],minZoom:16,strokeColor:['case',['get','bad'],'#e0312b',['get','amb'],'#f2b01e','#d9661f'],strokeWidth:2}),
       new atlas.layer.LineLayer(src,'siteAllow1',{filter:['all',['==',['get','k'],'allow'],['!',['get','two']]],minZoom:16,strokeColor:['case',['get','bad'],'#e0312b',['get','amb'],'#f2b01e','#d9661f'],strokeWidth:1.6,strokeDashArray:[2,2]}),
-      poleLayer=new atlas.layer.SymbolLayer(src,null,{filter:['==',['get','k'],'pole'],iconOptions:{image:['case',['all',['get','bad'],['==',['get','t'],'t']],'tower-red',['get','bad'],'pole-red',['==',['get','t'],'t'],'tower',['get','amb'],'pole-amb','pole'],size:['interpolate',['linear'],['zoom'],15,0.35,18,0.6,20,0.8],allowOverlap:true,ignorePlacement:true},textOptions:{textField:['step',['zoom'],'',17,['get','lab']],offset:[0,1.5],color:'#ffffff',haloColor:'#000000',haloWidth:1.6,size:11,allowOverlap:true}}),
+      poleLayer=new atlas.layer.SymbolLayer(src,null,{filter:['==',['get','k'],'pole'],iconOptions:{image:['case',['get','weak'],'pole-weak',['all',['get','bad'],['==',['get','t'],'t']],'tower-red',['get','bad'],'pole-red',['==',['get','t'],'t'],'tower',['get','amb'],'pole-amb','pole'],size:['*',['case',['get','weak'],0.55,1],['interpolate',['linear'],['zoom'],15,0.35,18,0.6,20,0.8]],allowOverlap:true,ignorePlacement:true},textOptions:{textField:['step',['zoom'],'',17,['get','lab']],offset:[0,1.5],color:'#ffffff',haloColor:'#000000',haloWidth:1.6,size:11,allowOverlap:true}}),
       new atlas.layer.LineLayer(routeSrc,null,{strokeColor:'#2b8be6',strokeWidth:6,lineJoin:'round',lineCap:'round'}),
       new atlas.layer.SymbolLayer(src,null,{filter:['==',['get','k'],'pin'],iconOptions:{image:'pin-blue',anchor:'bottom',allowOverlap:true},textOptions:{textField:['get','name'],offset:[0,-3.2],color:'#fff',haloColor:'#000',haloWidth:1.5,allowOverlap:true}})
     ]);
@@ -91,13 +94,14 @@ function drawSite(reach){if(!src)return;src.clear();const R=reach/FT,C=(reach+20
   src.add([new atlas.data.Feature(new atlas.data.Polygon([ring(R)]),{k:'reach'}),new atlas.data.Feature(new atlas.data.LineString(ring(C)),{k:'clr'}),new atlas.data.Feature(new atlas.data.Point(center),{k:'pin',name:P.n||'Site'})]);
   const pw=P.pw||{};
   // each pole gets a ring showing where it may really stand: solid when two sources agree, dashed for one
-  (pw.p||[]).forEach((a,i)=>{const [dx,dy,k]=a,d=Math.hypot(dx,dy),dft=Math.round(d*FT),m=a[9]||{},al=m.al||4.5,edge=d>C&&d-al<=C,bad=d<=C,amb=dft<=300||edge;
+  (pw.p||[]).forEach((a,i)=>{const [dx,dy,k]=a,d=Math.hypot(dx,dy),dft=Math.round(d*FT),m=a[9]||{},al=m.al||4.5,weak=!!m.weak,edge=!weak&&d>C&&d-al<=C,bad=!weak&&d<=C,amb=!weak&&(dft<=300||edge);
+    if(weak){src.add(new atlas.data.Feature(new atlas.data.Point(m2ll(dx,dy)),{k:'pole',i,weak:true,bad:false,amb:false,t:k,lab:''}));return}
     if(dft<=600)src.add(new atlas.data.Feature(new atlas.data.LineString(atlas.math.getRegularPolygonPath(new atlas.data.Position(...m2ll(dx,dy)),al,28,'meters')),{k:'allow',bad,amb,two:(m.src||[]).length>1}));
-    src.add(new atlas.data.Feature(new atlas.data.Point(m2ll(dx,dy)),{k:'pole',i,bad,amb,t:k,lab:dft<=300?dft+' ft':''}))});
+    src.add(new atlas.data.Feature(new atlas.data.Point(m2ll(dx,dy)),{k:'pole',i,bad,amb,t:k,lab:dft<=300?dft+' ft'+(m.top?' · '+Math.round(m.top*FT)+' ft tall':''):''}))});
   ((PO&&PO.spans)||[]).forEach(([a,b])=>{const L=(b[0]-a[0])**2+(b[1]-a[1])**2,t=L?Math.max(0,Math.min(1,(-a[0]*(b[0]-a[0])-a[1]*(b[1]-a[1]))/L)):0,near=Math.hypot(a[0]+t*(b[0]-a[0]),a[1]+t*(b[1]-a[1]));
     src.add(new atlas.data.Feature(new atlas.data.LineString([m2ll(a[0],a[1]),m2ll(b[0],b[1])]),{k:'span',bad:near<=C}))});
-  (pw.l||[]).forEach(([pts,kv,f,lk])=>{if(f==='u'&&!UGON)return;let near=1e9;for(let i=0;i<pts.length-1;i++){const[ax,ay]=pts[i],[bx,by]=pts[i+1],L=(bx-ax)**2+(by-ay)**2,t=L?Math.max(0,Math.min(1,(-ax*(bx-ax)-ay*(by-ay))/L)):0;near=Math.min(near,Math.hypot(ax+t*(bx-ax),ay+t*(by-ay)))}
-    src.add(new atlas.data.Feature(new atlas.data.LineString(pts.map(([x,y])=>m2ll(x,y))),{k:f==='u'?'ugline':f==='q'?'qline':'line',kv:kv||0,lk:!!lk,bad:f!=='u'&&near<=C}))})}
+  (pw.l||[]).forEach(([pts,kv,f,lk,x])=>{if(f==='u'&&!UGON)return;let near=1e9;for(let i=0;i<pts.length-1;i++){const[ax,ay]=pts[i],[bx,by]=pts[i+1],L=(bx-ax)**2+(by-ay)**2,t=L?Math.max(0,Math.min(1,(-ax*(bx-ax)-ay*(by-ay))/L)):0;near=Math.min(near,Math.hypot(ax+t*(bx-ax),ay+t*(by-ay)))}
+    src.add(new atlas.data.Feature(new atlas.data.LineString(pts.map(([x,y])=>m2ll(x,y))),{k:f==='L'?'wire':f==='u'?'ugline':f==='q'?'qline':'line',kv:kv||0,lk:!!lk,bad:f!=='u'&&near<=C,h:x&&x.h||0,lab:x&&x.h?Math.round(x.h*FT)+' ft up':''}))})}
 // pole details, with the two ways to look at the real pole
 function poleCard(i){const a=((P.pw||{}).p||[])[i];if(!a)return;const reach=+(LS.get('reach')||P.r||150),m=a[9]||{};
   poleBox($('am'),poleHtml(a,reach)+`<div class="pacts"><button type="button" data-act="g">Street View</button>${m.fid&&MTOK?'<button type="button" data-act="m">Photo with the pole outlined</button>':''}</div>`);
@@ -106,6 +110,7 @@ function poleCard(i){const a=((P.pw||{}).p||[])[i];if(!a)return;const reach=+(LS
     window.SVLOOK={mode:b.dataset.act,lat:la,lon:lo,pole:a,back:tab,label:`${a[2]==='t'?'tower':'pole'} ${Math.round(Math.hypot(a[0],a[1])*FT)} ft ${DIR8(a[0],a[1])} of the site pin`};show('street')})}
 function poleGo(i){const a=((P.pw||{}).p||[])[i];if(!a||!map)return;map.setCamera({center:m2ll(a[0],a[1]),zoom:19.3,type:'ease',duration:500});poleCard(i)}
 // the cross-check finished (or failed): redraw the map and the power section
+window.addEventListener('svlidar',()=>{const el=$('sPower');if(el&&tab==='sat'&&window.SVLIDAR&&SVLIDAR.state==='loading'){el.innerHTML=powerHtml(+(LS.get('reach')||P.r||150));bindPower()}});
 window.addEventListener('svpoles',()=>{if(!map)return;const reach=+(LS.get('reach')||P.r||150);drawSite(reach);const el=$('sPower');if(el&&tab==='sat'){el.innerHTML=powerHtml(reach);bindPower()}});
 
 async function mapTab(t){const side=$('side');
@@ -125,27 +130,30 @@ async function mapTab(t){const side=$('side');
 }
 
 function siteKey(t){if(t!=='sat'&&t!=='route'){$('keyS')&&$('keyS').remove();return}const S=KEYSW,reach=+(LS.get('reach')||P.r||150);
-  mapKey($('am'),'keyS',siteKeyGroups(reach,[['Site',[[S.dot('#2f6f9f','#fff'),'Site pin'],...(t==='route'?[[S.ln('#2b8be6','solid',5),'Planned truck route']]:[])]]],{ug:UGON,rings:true}),'Poles and lines come from OpenStreetMap, utility maps and street photos, and are incomplete. Service drops to buildings are not mapped. Verify on the site walk.')}
+  mapKey($('am'),'keyS',siteKeyGroups(reach,[['Site',[[S.dot('#2f6f9f','#fff'),'Site pin'],...(t==='route'?[[S.ln('#2b8be6','solid',5),'Planned truck route']]:[])]]],{ug:UGON,rings:true}),'Coloured wires and poles with a height are measured from the USGS LiDAR survey within 400 ft of the pin; trees can hide a wire or pole from it, and anything built since the survey is missing. Other poles and lines come from OpenStreetMap, utility maps and street photos. Verify on the site walk.')}
 // ---------- Satellite ----------
 function satPanel(){const reach=+(LS.get('reach')||P.r||150);setTimeout(()=>{const u=$('sUg');if(u)u.onchange=()=>{UGON=u.checked;drawSite(+(LS.get('reach')||P.r||150));siteKey(tab)}},0);setTimeout(()=>document.querySelectorAll('#sreach button').forEach(b=>b.onclick=()=>{LS.set('reach',+b.dataset.r);drawSite(+b.dataset.r);siteKey(tab);$('side').innerHTML=satPanel();xTab('sat')}),0);setTimeout(bindPower,0);
   return `<h3>Live satellite</h3><div class="dim">Microsoft/Azure Maps imagery streamed at full detail. Zoom anywhere around the site.</div>
   <h4>Crane reach</h4><div class="seg" id="sreach">${[100,150,200,250].map(r=>`<button data-r="${r}" class="${r===reach?'on':''}">${r} ft</button>`).join('')}</div>
   <div id="sPower">${powerHtml(reach)}</div>
   <label class="ck" style="margin-top:10px"><input type="checkbox" id="sUg" ${UGON?'checked':''}> Show underground power (off by default)</label>
-  <div class="note">Red ring: reach from the site pin. Dashed ring: plus the 20 ft line clearance (OSHA 1926.1408). The small ring around each pole is where it may really stand. Poles and lines come from OpenStreetMap, utility maps and street photos, and are incomplete: service drops to buildings are not mapped, and a pole can be missing from every source. Verify on site. Satellite photos can be months or years old.</div>`}
+  <div class="note">Red ring: reach from the site pin. Dashed ring: plus the 20 ft line clearance (OSHA 1926.1408). The small ring around each pole is where it may really stand. Wires in colour and poles with a height are measured from the USGS LiDAR survey (within 400 ft of the pin); wire heights are above the ground beneath them. Trees can hide a wire or pole from LiDAR, and the level names (upper power, lower power, phone / cable) are read from height alone. Verify on site. Satellite photos can be months or years old.</div>`}
 // the power check: what is inside the clearance, what is close enough to matter, and the poles worth a look
 function powerHtml(reach){const pw=P.pw||{};
   if(!PO){const C=(reach+20)/FT,n=(pw.p||[]).filter(([dx,dy])=>Math.hypot(dx,dy)<=C).length;return `<div class="row">${n?`<span class="flag red">Conflict</span>${n} mapped pole${n>1?'s':''} inside ${reach} ft + 20 ft`:`<span class="flag">Clear</span>No mapped poles inside ${reach} ft + 20 ft`}</div>`}
   const s=PO.summary(reach),n=(k,one,many)=>`<b>${k}</b> ${k===1?one:many}`,zone=`${reach} ft + 20 ft`;
-  const hard=[s.inP.length&&n(s.inP.length,'pole','poles')+` inside ${zone}`,s.inL.length&&n(s.inL.length,'mapped overhead line','mapped overhead lines')+` inside ${zone}`].filter(Boolean);
+  const hard=[s.inP.length&&n(s.inP.length,'pole','poles')+` inside ${zone}`,s.inW.length&&n(s.inW.length,'overhead wire','overhead wires')+` measured inside ${zone}, lowest ${Math.round(Math.min(...s.inW.map(l=>l.h))*FT)} ft above ground`,s.inL.length&&n(s.inL.length,'mapped overhead line','mapped overhead lines')+` inside ${zone}`].filter(Boolean);
   const soft=[s.edgeP.length&&n(s.edgeP.length,'pole is','poles are')+' just outside, but close enough that the real pole could be inside',
     s.inQ.length&&n(s.inQ.length,'circuit','circuits')+` inside ${zone} that may be overhead${s.inQ.some(l=>l.likely)?' (poles stand along it, so likely)':''}`,
     s.inS.length&&n(s.inS.length,'likely span','likely spans')+` between poles inside ${zone}, not on any map`].filter(Boolean);
   const live=PO.state==='loading'?'Checking street photos for poles…':PO.state==='ok'&&PO.live?(PO.live.found?`Street photos (Mapillary): ${PO.live.found} pole${PO.live.found===1?'':'s'} spotted within 1,000 ft. ${PO.live.mapped} ${PO.live.mapped===1?'matches a mapped pole':'match mapped poles'}; ${PO.live.photoOnly} ${PO.live.photoOnly===1?'is':'are'} on no other map.`:'Street photos (Mapillary): no poles spotted within 1,000 ft. That can mean no poles, or no photo coverage.'):esc(PO.note||'');
+  const LI=PO.lidar,yr=t=>new Date(t).getUTCFullYear(),lid=LI?`<b>LiDAR survey (USGS, flown ${yr(LI.from)===yr(LI.to)?yr(LI.to):yr(LI.from)+'–'+yr(LI.to)})</b>: measured ${LI.poles} pole${LI.poles===1?'':'s'} carrying wires and ${LI.wires} overhead wire run${LI.wires===1?'':'s'} within 400 ft, placed to about 2 ft with real heights.${LI.drop.light+LI.drop.gone?` ${LI.drop.light+LI.drop.gone} pole${LI.drop.light+LI.drop.gone===1?'':'s'} reported by photos or maps ${LI.drop.light+LI.drop.gone===1?'is':'are'} shown small and grey: ${LI.drop.light} ${LI.drop.light===1?'is a pole':'are poles'} with no wires (street light or signal) and ${LI.drop.gone} ${LI.drop.gone===1?'is':'are'} not in the survey.`:''}${!LI.poles&&!LI.wires?' No overhead wires found, so power here is most likely underground.':''}`
+    :window.SVLIDAR&&SVLIDAR.state==='loading'?`Measuring poles and wires in the LiDAR survey… ${Math.round((SVLIDAR.pct||0)*100)}%`:PO.lidarNote?'LiDAR check not available: '+esc(PO.lidarNote):'';
   const col=p=>p.inside?'#e0312b':'#f2b01e',when=m=>m.ys?' · seen '+new Date(m.ys).toLocaleDateString([],{month:'short',year:'numeric'}):'';
-  const rows=s.review.slice(0,12).map(p=>{const m=p.a[9]||{};return `<button type="button" data-i="${p.i}"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:${col(p)}"></i><b>${p.dft} ft ${DIR8(p.a[0],p.a[1])}</b> · ${(m.src||[]).length>1?(m.src.length+' sources agree'):(m.src||[])[0]==='y'?'street photos only':'1 source'}${when(m)}</button>`}).join('');
+  const rows=s.review.slice(0,12).map(p=>{const m=p.a[9]||{};return `<button type="button" data-i="${p.i}"><i style="display:inline-block;width:9px;height:9px;border-radius:50%;margin-right:7px;background:${col(p)}"></i><b>${p.dft} ft ${DIR8(p.a[0],p.a[1])}</b> · ${(m.src||[]).includes('L')?'measured in LiDAR'+(m.top?', '+Math.round(m.top*FT)+' ft tall':''):(m.src||[]).length>1?(m.src.length+' sources agree'):(m.src||[])[0]==='y'?'street photos only':'1 source'}${when(m)}</button>`}).join('');
   return `<div class="row">${hard.length?'<span class="flag red">Conflict</span>':soft.length?'<span class="flag amb">Check</span>':'<span class="flag">Clear</span>'}<span>${hard.length?hard[0]:soft.length?soft[0]:`No mapped poles or overhead lines inside ${zone}`}</span></div>
   ${[...hard.slice(hard.length?1:0),...soft.slice(hard.length?0:1)].map(t=>`<div style="margin:4px 0">${t}</div>`).join('')}
+  ${lid?`<div id="sLidar" style="font-size:12px;margin-top:8px">${lid}</div>`:''}
   ${live?`<div class="dim" id="sLive" style="font-size:12px;margin-top:6px">${live}</div>`:''}
   ${s.review.length?`<h4>Poles to check (within 300 ft)</h4><div class="sugg" id="sPoles">${rows}</div>${s.review.length>12?`<div class="dim" style="font-size:12px;margin-top:4px">and ${s.review.length-12} more on the map</div>`:''}<div class="dim" style="font-size:12px;margin-top:6px">Tap a pole for its sources, then open Street View or the street photo with the pole outlined.</div>`:''}`}
 function bindPower(){document.querySelectorAll('#sPoles button').forEach(b=>b.onclick=()=>poleGo(+b.dataset.i))}

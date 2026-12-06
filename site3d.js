@@ -39,13 +39,24 @@ const PW=P.pw||{p:[],l:[]};
 const pwE=[],reachE=[];
 const R=()=>REACH/FT,CLR=()=>(REACH+20)/FT;
 function drawPower(){pwE.forEach(e=>viewer.entities.remove(e));pwE.length=0;const risky=[];
-  (PW.p||[]).forEach(a=>{const [dx,dy,k]=a,d=Math.hypot(dx,dy),dft=Math.round(d*FT),bad=d<=CLR(),hgt=k==='t'?30:12.2;if(bad)risky.push(`${k==='t'?'tower':'pole'} ${dft} ft`);
-    pwE.push(viewer.entities.add({position:at(dx,dy,hgt/2),cylinder:{length:hgt,topRadius:k==='t'?1.2:.22,bottomRadius:k==='t'?2.5:.22,material:bad?Cesium.Color.RED:Cesium.Color.fromCssColorString('#8a6a3a')}}));
+  const LV=v=>Cesium.Color.fromCssColorString(v>=8.5?'#ff5a36':v>=6.2?'#ffb020':'#4db8ff');
+  (PW.p||[]).forEach(a=>{const [dx,dy,k]=a,m=a[9]&&typeof a[9]==='object'?a[9]:{},d=Math.hypot(dx,dy),dft=Math.round(d*FT),weak=!!m.weak,bad=!weak&&d<=CLR(),hgt=m.top||(k==='t'?30:12.2),gz=m.gz||0;
+    if(weak){pwE.push(viewer.entities.add({position:at(dx,dy,gz+(m.top||6)+.5),properties:{poleInfo:poleHtml(a,REACH)},point:{pixelSize:9,color:Cesium.Color.fromCssColorString('#7d8a95'),outlineColor:Cesium.Color.WHITE,outlineWidth:1.5,disableDepthTestDistance:Number.POSITIVE_INFINITY}}));return}
+    if(bad)risky.push(`${k==='t'?'tower':'pole'} ${dft} ft`);
+    pwE.push(viewer.entities.add({position:at(dx,dy,gz+hgt/2),cylinder:{length:hgt,topRadius:k==='t'?1.2:.2,bottomRadius:k==='t'?2.5:.26,material:bad?Cesium.Color.RED:Cesium.Color.fromCssColorString('#8a6a3a')}}));
+    // crossarms at the measured wire levels, square to the wires
+    if(m.lv&&m.dir)m.lv.forEach(v=>{const w=v>=8.5?1.3:.8,[ux,uy]=m.dir;pwE.push(viewer.entities.add({polyline:{positions:[at(dx-uy*w,dy+ux*w,gz+v),at(dx+uy*w,dy-ux*w,gz+v)],width:5,material:LV(v)}}))});
     // pole marker on top, visible through buildings, with the distance close to the site
-    pwE.push(viewer.entities.add({position:at(dx,dy,hgt+1),properties:{poleInfo:poleHtml(a,REACH)},
+    pwE.push(viewer.entities.add({position:at(dx,dy,gz+hgt+1),properties:{poleInfo:poleHtml(a,REACH)},
       billboard:{image:POLEICON(POLECOL(dft,REACH),k==='t'),width:24,height:24,verticalOrigin:Cesium.VerticalOrigin.BOTTOM,disableDepthTestDistance:Number.POSITIVE_INFINITY,scaleByDistance:new Cesium.NearFarScalar(80,1.2,1500,0.55)},
-      label:dft<=300?{text:dft+' ft',font:'700 12px system-ui,sans-serif',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,verticalOrigin:Cesium.VerticalOrigin.BOTTOM,pixelOffset:new Cesium.Cartesian2(0,-28),disableDepthTestDistance:Number.POSITIVE_INFINITY,distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,900)}:undefined}))});
-  (PW.l||[]).forEach(([pts,kv,f])=>{const ugl=f==='u';if(ugl&&!($('ckUg')&&$('ckUg').checked))return;const z=ugl?0.4:kv&&kv>=60?30:11;let near=1e9;for(let i=0;i<pts.length-1;i++){const [ax,ay]=pts[i],[bx,by]=pts[i+1],L=(bx-ax)**2+(by-ay)**2,t=L?Math.max(0,Math.min(1,(-ax*(bx-ax)-ay*(by-ay))/L)):0;near=Math.min(near,Math.hypot(ax+t*(bx-ax),ay+t*(by-ay)))}
+      label:dft<=300?{text:dft+' ft'+(m.top?' · '+Math.round(m.top*FT)+' ft tall':''),font:'700 12px system-ui,sans-serif',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,verticalOrigin:Cesium.VerticalOrigin.BOTTOM,pixelOffset:new Cesium.Cartesian2(0,-28),disableDepthTestDistance:Number.POSITIVE_INFINITY,distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,900)}:undefined}))});
+  (PW.l||[]).forEach(([pts,kv,f,lk,x])=>{
+    if(f==='L'&&x){let near=1e9;for(let i=0;i<pts.length-1;i++){const [ax,ay]=pts[i],[bx,by]=pts[i+1],L=(bx-ax)**2+(by-ay)**2,t=L?Math.max(0,Math.min(1,(-ax*(bx-ax)-ay*(by-ay))/L)):0;near=Math.min(near,Math.hypot(ax+t*(bx-ax),ay+t*(by-ay)))}
+      const bad=near<=CLR();if(bad)risky.push(`wire ${Math.round(x.h*FT)} ft up, ${Math.round(near*FT)} ft away`);
+      // drawn at its surveyed height, sag included
+      pwE.push(viewer.entities.add({polyline:{positions:pts.map(([px,py],i)=>at(px,py,x.z[i])),width:bad?4:3,material:bad?new Cesium.PolylineOutlineMaterialProperty({color:LV(x.h),outlineColor:Cesium.Color.RED,outlineWidth:2}):LV(x.h)}}));
+      const mid=pts[pts.length>>1];pwE.push(viewer.entities.add({position:at(mid[0],mid[1],x.z[pts.length>>1]+.6),label:{text:Math.round(x.h*FT)+' ft up',font:'600 11px system-ui,sans-serif',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,disableDepthTestDistance:Number.POSITIVE_INFINITY,distanceDisplayCondition:new Cesium.DistanceDisplayCondition(0,450)}}));return}
+    const ugl=f==='u';if(ugl&&!($('ckUg')&&$('ckUg').checked))return;const z=ugl?0.4:kv&&kv>=60?30:11;let near=1e9;for(let i=0;i<pts.length-1;i++){const [ax,ay]=pts[i],[bx,by]=pts[i+1],L=(bx-ax)**2+(by-ay)**2,t=L?Math.max(0,Math.min(1,(-ax*(bx-ax)-ay*(by-ay))/L)):0;near=Math.min(near,Math.hypot(ax+t*(bx-ax),ay+t*(by-ay)))}
     const bad=!ugl&&near<=CLR();if(bad)risky.push(`${f==='q'?'possible ':''}${kv?kv+' kV ':''}line ${Math.round(near*FT)} ft`);
     pwE.push(viewer.entities.add({polyline:{positions:pts.map(([x,y])=>at(x,y,z)),width:bad?3:2,clampToGround:ugl,material:bad?Cesium.Color.RED:ugl?new Cesium.PolylineDashMaterialProperty({color:Cesium.Color.fromCssColorString('#9b6bff'),dashLength:8}):f==='q'?new Cesium.PolylineDashMaterialProperty({color:Cesium.Color.fromCssColorString('#8a97a3'),dashLength:14}):Cesium.Color.fromCssColorString(kv>=60?'#f07a1a':'#ffcf33')}}))});
   pwE.forEach(e=>e.show=$('ckPw').checked);return risky}
@@ -57,9 +68,9 @@ function drawReach(){reachE.forEach(e=>viewer.entities.remove(e));reachE.length=
   reachE.forEach(e=>e.show=$('ckReach').checked)}
 function info(){const risky=drawPower();drawReach();
   $('info').hidden=false;
-  $('info').innerHTML=`<b>${risky.length?`<span class="flag red">Conflict</span>${risky.length} mapped power feature${risky.length>1?'s':''} inside ${REACH} ft reach + 20 ft`:`<span class="flag">Clear</span>No mapped power inside ${REACH} ft reach + 20 ft`}</b>`+
+  $('info').innerHTML=`<b>${risky.length?`<span class="flag red">Conflict</span>${risky.length} power feature${risky.length>1?'s':''} inside ${REACH} ft reach + 20 ft`:`<span class="flag">Clear</span>No mapped power inside ${REACH} ft reach + 20 ft`}</b>`+
    (risky.length?`<div class="dim">${risky.slice(0,6).join(' · ')}</div>`:'')+(P.w?`<div>${P.w}</div>`:'')+
-   `<div class="dim note">Reach measured from the site pin. Poles and lines from OpenStreetMap and utility maps are incomplete, and Google's 3D model can be months old. Verify on site.</div>`}
+   `<div class="dim note">Reach measured from the site pin. Poles and wires in colour are measured from the USGS LiDAR survey (red upper power level, amber lower power level, blue phone and cable); others come from maps and can be incomplete, and Google's 3D model can be months old. Verify on site.</div>`}
 info();
 viewer.entities.add({position:at(0,0,2),point:{pixelSize:12,color:Cesium.Color.fromCssColorString('#2f6f9f'),outlineColor:Cesium.Color.WHITE,outlineWidth:2,disableDepthTestDistance:Number.POSITIVE_INFINITY},label:{text:P.n||'Site',font:'600 13px system-ui',fillColor:Cesium.Color.WHITE,outlineColor:Cesium.Color.BLACK,outlineWidth:3,style:Cesium.LabelStyle.FILL_AND_OUTLINE,pixelOffset:new Cesium.Cartesian2(0,-18),disableDepthTestDistance:Number.POSITIVE_INFINITY}});
 

@@ -49,6 +49,7 @@ async function fetchPoints(lat,lon,R,prog){
   return {n,x:px.subarray(0,n),y:py.subarray(0,n),z:pz.subarray(0,n),c:pc.subarray(0,n),r:pr.subarray(0,n),R,src:{name:src.name,from:src.from,to:src.to,ql:src.ql},bytes,tiles:nodes.length}}
 X.fetchPoints=fetchPoints;
 
+// measured once per site and browser, then kept for 30 days (the download is about 15 MB)
 // ---- measuring poles and wires from the returns ----
 // raw: {n,x,y,z,c,R} with x east / y north in metres from the pin, z elevation (m), c LAS class (2 = ground)
 X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floor(v+R);return k<0?0:k>=W?W-1:k};
@@ -101,7 +102,6 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     if(below>8||slab>20||bm[ci(y[i])*W+ci(x[i])])continue;
     const k=c2(y[i])*W2+c2(x[i]),q=cell[k]||(cell[k]={x:0,y:0,m:0,ix:[]});q.x+=x[i];q.y+=y[i];q.m++;q.ix.push(i)}
   let Q=Object.values(cell);Q.forEach(q=>{q.x/=q.m;q.y/=q.m});
-  const QD=Q.map(q=>[q.x,q.y]);
   const bk=q=>Math.floor((q.x+R)/8)+','+Math.floor((q.y+R)/8);
   const runs=[];let seed=12345;const rnd=()=>(seed=(seed*1103515245+12345)&0x7fffffff)/0x7fffffff;
   for(let guard=0;guard<160&&Q.length>12;guard++){let best=null;
@@ -148,24 +148,22 @@ X.detect=raw=>{const {n,x,y,z,c,R}=raw,W=Math.ceil(2*R),ci=v=>{const k=Math.floo
     hits.sort((a,b)=>b.oc-a.oc||b.inner-a.inner);const keep=[];for(const p of hits)if(!keep.some(q=>(q.x-p.x)**2+(q.y-p.y)**2<64))keep.push(p);cand2.push(...keep)});
   cand2.sort((a,b)=>b.inner-a.inner);for(const p of cand2){const near=poles.find(q=>(q.x-p.x)**2+(q.y-p.y)**2<4);if(near){near.top=Math.max(near.top,p.top);continue}p.g=gAt(p.x,p.y);poles.push(p)}
   // a pole that wires come to is a utility pole; one that stands alone is a light, signal or flag pole (or a palm)
-  poles.forEach(p=>{p.att=[];runs.forEach(r=>{let bd=6.25,bh=0;for(const q of r.pts){const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;bh=q[3]}}if(bh&&bh<=p.top+1.5)p.att.push(bh)});p.att.sort((a,b)=>b-a);p.util=p.att.length>0});
-  return {poles,wires:runs,R,src:raw.src,n:raw.n,gAt,h,QD}};
+  poles.forEach(p=>{p.att=[];runs.forEach(r=>{let bd=6.25,bh=0;for(const q of r.pts){const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;bh=q[3]}}if(bh&&bh<=p.top+1.5)p.att.push(bh)});p.att.sort((a,b)=>b-a);p.util=p.att.length>0;
+    if(!p.util)return;
+    // levels on the pole: heights where returns bunch up within 1.5 m of the shaft (crossarms, wire attachments, transformers)
+    const hist=new Uint16Array(120);around(p.x,p.y,1.5,(i,d)=>{if(d>=.09&&h[i]>=4&&h[i]<=p.top+.3)hist[Math.floor(h[i]/.4)]++});
+    const lv=[];for(let b=1;b<119;b++){const v=hist[b]+hist[b+1];if(v>=6&&hist[b]>=hist[b-1]&&hist[b]>=hist[b+1]){const hh=(b+.5)*.4;if(!lv.length||hh-lv[lv.length-1][0]>=1){lv.push([hh,v])}else if(v>lv[lv.length-1][1])lv[lv.length-1]=[hh,v]}}
+    p.lv=lv.sort((a,b)=>b[1]-a[1]).slice(0,5).map(a=>a[0]).sort((a,b)=>b-a);
+    let bd=1e9;runs.forEach(r=>r.pts.forEach(q=>{const d=(q[0]-p.x)**2+(q[1]-p.y)**2;if(d<bd){bd=d;p.dir=[r.ux,r.uy]}}))});
+  const g0=gAt(0,0),r1=v=>Math.round(v*10)/10;
+  return {R,src:raw.src,n:raw.n,g0:r1(g0),
+    poles:poles.map(p=>({x:r1(p.x),y:r1(p.y),top:r1(p.top),g:r1(p.g-g0),util:p.util?1:0,lv:(p.lv||[]).map(r1),dir:p.dir?[+p.dir[0].toFixed(3),+p.dir[1].toFixed(3)]:null})),
+    wires:runs.map(w=>({h:r1(w.h),len:Math.round(w.len),pts:w.pts.map(q=>[r1(q[0]),r1(q[1]),r1(q[2]-g0),r1(q[3])])}))}};
 
-X.dbg=(cx=0,cy=0,span=240,S=560)=>{const r=X.res,raw=X.raw;let cv=document.getElementById('dbgc');if(!cv){cv=document.createElement('canvas');cv.id='dbgc';cv.style.cssText='position:fixed;left:0;top:0;z-index:99999;background:#111';document.body.appendChild(cv)}cv.width=cv.height=S;
- const g=cv.getContext('2d'),k=S/span,px=x=>(x-cx+span/2)*k,py=y=>S-(y-cy+span/2)*k;g.fillStyle='#111';g.fillRect(0,0,S,S);
- const img=g.getImageData(0,0,S,S),d=img.data;
- for(let i=0;i<raw.n;i++){const X_=Math.round(px(raw.x[i])),Y_=Math.round(py(raw.y[i]));if(X_<0||Y_<0||X_>=S||Y_>=S)continue;const hh=r.h[i],o=(Y_*S+X_)*4;if(raw.c[i]===2){if(d[o]<40){d[o]=d[o+1]=d[o+2]=38}}else{const v=Math.min(255,60+hh*8);if(v>d[o+1]){d[o]=hh>4?v*.4:v*.2;d[o+1]=v*.8;d[o+2]=hh<4?v:v*.3}}}
- g.putImageData(img,0,0);
- if(X.showQ){g.fillStyle='#ff0';r.QD.forEach(q=>g.fillRect(px(q[0]),py(q[1]),1.5,1.5))}
- r.wires.forEach(w=>{g.strokeStyle=w.h>=8.5?'#ff3b30':w.h>=6.2?'#ffb020':'#4db8ff';g.lineWidth=2;g.beginPath();w.pts.forEach((p,i)=>i?g.lineTo(px(p[0]),py(p[1])):g.moveTo(px(p[0]),py(p[1])));g.stroke()});
- r.poles.forEach(p=>{g.strokeStyle=p.util?'#fff':'#f0f';g.lineWidth=2;g.beginPath();g.arc(px(p.x),py(p.y),p.util?7:4,0,7);g.stroke()});
- g.strokeStyle='#0ff';g.beginPath();g.arc(px(0),py(0),4,0,7);g.stroke();return 'ok'};
-X.sum=()=>{const r=X.res;return JSON.stringify({poles:r.poles.length,util:r.poles.filter(p=>p.util).length,wires:r.wires.length,
- pl:r.poles.filter(p=>p.util).map(p=>[Math.round(p.x),Math.round(p.y),'top'+Math.round(p.top*3.28),p.inner,p.att.map(a=>Math.round(a*3.28)).join('/')].join(',')),
- wl:r.wires.map(w=>[Math.round(w.pts[0][0]),Math.round(w.pts[0][1]),'>',Math.round(w.pts.at(-1)[0]),Math.round(w.pts.at(-1)[1]),'h'+Math.round(w.h*3.28),'L'+Math.round(w.len)].join(' '))})};
-
-X.load=(lat,lon,R=120)=>job||(job=(async()=>{X.state='loading';X.pct=0;emit();
-  try{const raw=await fetchPoints(lat,lon,R,p=>{X.pct=p;emit()});X.raw=raw;X.res=X.detect?X.detect(raw):null;X.state='ok';X.note=''}
+X.load=(lat,lon,R=120)=>job||(job=(async()=>{const key=`site3d-lidar2-${(+lat).toFixed(5)},${(+lon).toFixed(5)}`;
+  try{const c=JSON.parse(localStorage.getItem(key));if(c&&c.t>Date.now()-30*864e5&&c.res){X.res=c.res;X.state='ok';emit();return X.res}}catch(e){}
+  X.state='loading';X.pct=0;emit();
+  try{const raw=await fetchPoints(+lat,+lon,R,p=>{X.pct=p;emit()});X.res=X.detect(raw);X.state='ok';X.note='';try{localStorage.setItem(key,JSON.stringify({t:Date.now(),res:X.res}))}catch(e){}}
   catch(e){X.state='err';X.note=String(e.message||e)}
   emit();return X.res})());
 })();

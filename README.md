@@ -56,3 +56,20 @@ Each feed fails on its own: if one is down, its section says so and the rest of 
 - Deploys run from `.github/workflows/deploy.yml` with the `AZURE_STATIC_WEB_APPS_API_TOKEN` secret.
 - Google's logo and data credits must stay on screen (Cesium shows them in the bottom-right corner). Google's terms don't allow saving or re-hosting the 3D tiles.
 - Built on [CesiumJS](https://cesium.com/platform/cesiumjs/) 1.121 and the Azure Maps Web SDK v3. Also set the Maps account's CORS allowed origins to the site address.
+
+## Poles and wires measured from LiDAR (lidar.js)
+
+Within 120 m (about 400 ft) of the pin the viewer downloads the USGS 3DEP point cloud (public Entwine tiles on AWS, no key;
+about 15 MB, decoded in the browser with laz-perf, Apache-2.0, in `/vendor`) and measures:
+
+- **Wires**: returns with clear air around them that line up at a steady height. Each run keeps its surveyed height along its
+  length, so sag is drawn as surveyed. Coloured by height above ground: 8.5 m and up (upper power level), 6.2 to 8.5 m
+  (lower power level), under 6.2 m (phone / cable level). The level names are read from height only.
+- **Poles**: a thin vertical string of returns under a wire (a utility pole), with its height and the heights where
+  hardware or wires bunch up; or a thin vertical object with no wires coming to it (a street light, signal or flag pole).
+- poles.js then treats LiDAR as the best evidence inside that radius: measured poles take the measured position (about 2 ft);
+  poles reported only by maps or street photos that LiDAR shows without wires, or does not show, are kept but drawn small and
+  grey and left out of the conflict count; guessed spans between poles are no longer drawn where LiDAR looked.
+
+Limits: trees can hide a wire or the lower part of a pole, thin service drops are often missed, and anything built or removed
+since the survey date is not reflected. The result is cached in the browser for 30 days per site.
